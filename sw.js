@@ -1,5 +1,5 @@
-const CACHE = 'showfolio-v7';
-const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'assets/showfolio-logo-final.webp', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png','assets/shelf-wood.png'];
+const CACHE = 'showfolio-v8';
+const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'assets/showfolio-logo-final.webp', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png', 'assets/shelf-wood.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -8,12 +8,22 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET') return;
-  if (url.origin === self.location.origin) {
-    event.respondWith(caches.match(event.request).then(hit => hit || fetch(event.request).then(res => {
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  const isShell = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  if (isShell) {
+    event.respondWith(fetch(event.request).then(res => {
+      const copy = res.clone();
+      caches.open(CACHE).then(cache => cache.put('index.html', copy));
+      return res;
+    }).catch(() => caches.match('index.html')));
+    return;
+  }
+  event.respondWith(caches.match(event.request).then(cached => {
+    const network = fetch(event.request).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(cache => cache.put(event.request, copy));
       return res;
-    }).catch(() => caches.match('index.html'))));
-  }
+    }).catch(() => cached);
+    return cached || network;
+  }));
 });
