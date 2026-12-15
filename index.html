@@ -438,6 +438,7 @@ var state = {
   importPreview:null,       /* {file, label, decisions} */
   scanKeys:new Set(),       /* cardIds with a saved scan copy */
   scanUrls:{},              /* cardId -> object URL */
+  detailChecked:Object.create(null), /* cardId -> ISO time the database was last asked for details */
   scanJob:null              /* {done,total,label} while downloading scans */
 };
 function binderById(id){ return state.binders.find(function(b){ return b.id === id; }) || null; }
@@ -848,7 +849,8 @@ function importTextProblem(text){
 /* Builds the exact .showfolio file object: cover art and custom art
    embedded as base64; official card scans are not copied into the
    file (the receiving device saves its own copies), matching the
-   full app. Internal fields (ids, shelf order) never leave. */
+   full app. Internal fields (ids, shelf order, the on-device
+   details-checked marker) never leave. */
 function exportCardObject(c){
   return {
     cardId:c.cardId, name:c.name, localId:c.localId||"", setId:c.setId||"",
@@ -1115,6 +1117,44 @@ function cacheScanDetailed(card, extraSources){
 function cacheScan(card){
   return cacheScanDetailed(card).then(function(res){ return res.status === "saved"; });
 }
+/* Details-checked marker. Some cards legitimately lack a field in
+   TCGdex itself (ru1-7 Pikachu has no illustrator there; fut2020-1
+   Pikachu on the Ball has no types), so "field is blank" alone can
+   never mean "not fetched yet" — those two cards used to re-qualify
+   for every save-scans run and report "Saved 2 of 2" forever. When
+   the database answers a detail fetch (or says the card isn't
+   there), remember that here, on this device, in the kv store.
+   The marker deliberately does NOT travel in .showfolio exports:
+   older and full-app builds strict-reject unknown card fields, so
+   exporting it would break import there. Re-importing on this
+   device still remembers by card id; another device asks once,
+   then remembers. It expires after 90 days so a field the database
+   fills in later is eventually picked up. */
+var DETAIL_CHECKED_TTL_MS = 90*24*60*60*1000;
+function detailCheckedFresh(cardId){
+  var at = cardId && state.detailChecked ? state.detailChecked[cardId] : null;
+  if (!at) return false;
+  var t = new Date(at).getTime();
+  return !isNaN(t) && (Date.now() - t) < DETAIL_CHECKED_TTL_MS;
+}
+function markDetailChecked(cardId){
+  if (!cardId) return;
+  state.detailChecked[cardId] = new Date().toISOString();
+  var snapshot = Object.assign(Object.create(null), state.detailChecked);
+  idbPut("kv","detailChecked",snapshot).catch(function(){});
+}
+function sanitizeDetailChecked(raw){
+  var clean = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return clean;
+  Object.keys(raw).slice(0,20000).forEach(function(cardId){
+    var at = raw[cardId];
+    if (cardId.length > 200 || typeof at !== "string") return;
+    var t = new Date(at).getTime();
+    if (!isNaN(t) && (Date.now() - t) < DETAIL_CHECKED_TTL_MS)
+      clean[cardId] = at;
+  });
+  return clean;
+}
 function downloadScans(binders, label){
   /* Saves scans and fills in any missing card details, so a card whose
      backup held only set code + number reads fully offline. Covers
@@ -1145,21 +1185,40 @@ function downloadScans(binders, label){
       cardImageSources(c,"low").forEach(function(src){
         if (entry.sources.indexOf(src) < 0) entry.sources.push(src);
       });
-      if (!entry.detailCard && cardNeedsDetail(c)) entry.detailCard = c;
+      if (!entry.detailCard && cardNeedsDetailFetch(c)) entry.detailCard = c;
       if (!entry.card.imageBase && c.imageBase) entry.card = c;
     });
   });
   var entries = Array.from(byCardId.values());
+  /* Scan counts are unique card ids; placed counts are pockets filled.
+     They differ whenever finishes/repeat copies share one scan or a
+     pocket holds custom art, so every message names both — "153 of
+     153" next to a 199-card binder read as if cards were skipped. */
+  var placedCards = 0, artCards = 0;
+  binders.forEach(function(b){
+    b.cards.forEach(function(c){ placedCards++; if (c.isArt) artCards++; });
+  });
+  var coverage = entries.length + " unique card scan" + (entries.length===1?"":"s") +
+    " covering " + placedCards + " placed card" + (placedCards===1?"":"s");
+  var coverageNote = "";
+  if (placedCards - artCards > entries.length)
+    coverageNote += " Finishes and repeat copies share one scan.";
+  if (artCards)
+    coverageNote += " Custom art travels inside the binder.";
   if (!entries.length){
-    showToast("There are no card scans to save in " + label + " yet.");
+    showToast(placedCards
+      ? "There are no card scans to save in " + label + " — its " + placedCards +
+        " placed card" + (placedCards===1?" is":"s are") +
+        " custom art, which travels inside the binder."
+      : "There are no card scans to save in " + label + " yet.");
     return;
   }
   var work = entries.filter(function(entry){
     return entry.scanStatus !== "already" || !!entry.detailCard;
   });
   if (!work.length){
-    showToast("Every card scan and detail in " + label + " is already saved on this device (" +
-      entries.length + (entries.length===1?" card":" cards") + ").");
+    showToast("Every card scan and detail in " + label +
+      " is already saved on this device — " + coverage + "." + coverageNote);
     return;
   }
   if (!state.online){
@@ -1270,15 +1329,19 @@ function downloadScans(binders, label){
     state.scanJob = null;
     var msg;
     if (!noScan && !failed){
-      msg = "All " + entries.length + (entries.length===1?" card scan":" card scans") +
-        " in " + label + (entries.length===1?" is":" are") +
-        " saved on this device (" + newlySaved + " newly saved, " +
-        alreadySaved + " already saved). They'll show with no connection.";
+      /* Nothing new downloaded means this run only checked details —
+         say "already saved", never "Saved X of X" as if it saved
+         them again. */
+      msg = (newlySaved
+        ? "Saved " + coverage + " in " + label
+        : "All " + coverage + " in " + label + (entries.length===1?" is":" are") +
+          " already saved on this device") +
+        " (" + newlySaved + " newly saved, " + alreadySaved + " already saved)." +
+        coverageNote + " They'll show with no connection.";
     } else {
-      msg = "Card scans in " + label + " (" + entries.length +
-        (entries.length===1?" card":" cards") + "): " + newlySaved + " newly saved, " +
+      msg = "Card scans in " + label + ": " + coverage + " — " + newlySaved + " newly saved, " +
         alreadySaved + " already saved, " + noScan + " with no scan in the database yet, " +
-        failed + " still couldn't load after retries.";
+        failed + " still couldn't load after retries." + coverageNote;
     }
     if (detailsFilled)
       msg += " Filled in details for " + detailsFilled + (detailsFilled===1?" card.":" cards.");
@@ -1309,14 +1372,15 @@ function renderScanJob(){
   if (bar) bar.style.width = pct + "%";
   if (!text) return;
   if (job.phase === "waiting")
-    text.textContent = "Some cards didn't load — retrying missing scans for " +
-      job.retryTotal + (job.retryTotal===1?" card":" cards") +
+    text.textContent = "Some cards didn't load — retrying missing scans and details for " +
+      job.retryTotal + (job.retryTotal===1?" unique card":" unique cards") +
       " in a moment (retry " + job.retryRound + " of " + scanRetryDelaysMs.length + ")…";
   else if (job.phase === "retry")
-    text.textContent = "Retrying missing scans (retry " + job.retryRound + " of " +
-      scanRetryDelaysMs.length + "): " + job.done + " of " + job.total + "…";
+    text.textContent = "Retrying missing scans and details (retry " + job.retryRound + " of " +
+      scanRetryDelaysMs.length + "): " + job.done + " of " + job.total + " unique cards…";
   else
-    text.textContent = "Saving card scans for offline: " + job.done + " of " + job.total + "…";
+    text.textContent = "Saving card scans and details for offline: " + job.done + " of " +
+      job.total + " unique cards to check…";
 }
 
 /* =====================================================================
@@ -1548,15 +1612,21 @@ function fetchCardFacts(cardId){
    User fields — pocket, owned, finish, comment, span, custom art —
    are never touched, and detail already saved is never overwritten.
    Trainers legitimately have no type/HP/stage, so those only count as
-   missing on a Pokémon. Custom art cards never fetch. */
+   missing on a Pokémon. Custom art cards never fetch. A blank field
+   the database itself doesn't have (see the details-checked marker
+   above) stops counting as missing once it has answered — but only
+   when the card's core identity is present, so a bare imported copy
+   with no set name/category still fetches and fills in. */
 function cardNeedsDetail(card){
   if (!card || card.isArt || card.image || !card.cardId) return false;
-  if (!card.setName || !card.rarity || !card.illustrator || !card.category || !card.imageBase)
-    return true;
-  if (card.category === "Pokemon" &&
-      (!card.types || !card.types.length || card.hp == null || !card.stage))
-    return true;
-  return false;
+  var missing = !card.setName || !card.rarity || !card.illustrator ||
+    !card.category || !card.imageBase ||
+    (card.category === "Pokemon" &&
+      (!card.types || !card.types.length || card.hp == null || !card.stage));
+  if (!missing) return false;
+  if (card.setName && card.category && detailCheckedFresh(card.cardId))
+    return false;
+  return true;
 }
 function applyCardFacts(card, facts){
   if (!card || card.isArt || !facts) return false;
@@ -1588,9 +1658,12 @@ function applyCardFacts(card, facts){
 }
 var detailFetchInFlight = {};   /* cardId -> Promise */
 var detailFetchDone = new Set(); /* uids fetched OK this session, even if the database itself lacks a field */
+function cardNeedsDetailFetch(card){
+  return cardNeedsDetail(card) && !(card && detailFetchDone.has(card.uid));
+}
 /* Resolves {ok, changed, permanent}. Applies to every placed copy. */
 function fetchAndApplyCardDetail(card){
-  if (!cardNeedsDetail(card) || detailFetchDone.has(card.uid))
+  if (!cardNeedsDetailFetch(card))
     return Promise.resolve({ ok:true, changed:false, skipped:true });
   if (!state.online) return Promise.resolve({ ok:false, changed:false, offline:true });
   var cardId = card.cardId;
@@ -1598,7 +1671,16 @@ function fetchAndApplyCardDetail(card){
   var job = fetchCardFactsResult(cardId).then(function(result){
     delete detailFetchInFlight[cardId];
     var facts = result.facts;
-    if (!facts) return { ok:false, changed:false, permanent:result.permanent };
+    if (!facts){
+      /* The database answered that this card isn't there — remember
+         the attempt so it doesn't re-qualify on every run. Transient
+         failures get no marker and stay retryable. */
+      if (result.permanent) markDetailChecked(cardId);
+      return { ok:false, changed:false, permanent:result.permanent };
+    }
+    /* Answered — even if it left a field blank because it has none,
+       this card is detail-complete until the marker expires. */
+    markDetailChecked(cardId);
     var changed = false;
     state.binders.forEach(function(b){
       b.cards.forEach(function(c){
@@ -1617,7 +1699,7 @@ function fetchAndApplyCardDetail(card){
 /* Called when a card detail sheet opens: show what's saved right away,
    fetch missing detail in the background, then re-render the sheet. */
 function maybeEnrichCardDetail(binder, card){
-  if (!cardNeedsDetail(card) || detailFetchDone.has(card.uid)) return;
+  if (!cardNeedsDetailFetch(card)) return;
   var sheet = state.sheet;
   if (!state.online) return; /* the sheet itself notes it fills in online */
   sheet.detailLoading = true; sheet.detailFailed = false;
@@ -2451,7 +2533,8 @@ document.addEventListener("click",function(ev){
         "Every binder (" + state.binders.length + ") and saved scan on this device will be deleted. There is no server copy and no undo.\n\nExport a whole-library backup first unless you're sure.",
         "Erase everything", function(){
           state.binders = []; state.screen="shelf"; state.openBinderId=null;
-          Promise.all([persist(), idbClear("scans")]).then(function(){
+          state.detailChecked = Object.create(null);
+          Promise.all([persist(), idbClear("scans"), idbDelete("kv","detailChecked")]).then(function(){
             state.scanKeys = new Set(); state.scanUrls = {};
             render(); showToast("Library erased from this device. Import a backup to bring it back.");
           });
@@ -2786,7 +2869,9 @@ loadSettings();
 applySettings();
 state.mode = settings.defaultView;
 render();
-Promise.all([idbGet("kv","library"), refreshScanKeys()]).then(function(results){
+Promise.all([idbGet("kv","library"), refreshScanKeys(),
+  idbGet("kv","detailChecked").catch(function(){ return null; })]).then(function(results){
+  state.detailChecked = sanitizeDetailChecked(results[2]);
   var saved = results[0];
   if (saved && Array.isArray(saved.binders)){
     /* Re-validate our own stored library through the same strict
@@ -2828,6 +2913,8 @@ window.__showfolioStandalone = {
   applyImport:applyImport,
   parseSearchQuery:parseSearchQuery,
   searchCards:searchCards,
+  downloadScans:downloadScans,
+  cardNeedsDetail:cardNeedsDetail,
   persist:persist,
   getState:function(){ return state; },
   reloadLibrary:function(){
