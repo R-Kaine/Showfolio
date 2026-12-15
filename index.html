@@ -464,7 +464,7 @@ function renderSaveState(){
     : state.saveState === "error" ? "Save failed — export a backup"
     : "Saved on this device";
 }
-function showToast(msg){
+function showToast(msg, durationMs){
   state.toast = msg;
   var old = document.querySelector(".toast");
   if (old) old.remove();
@@ -472,7 +472,7 @@ function showToast(msg){
   div.className = "toast"; div.setAttribute("role","status"); div.textContent = msg;
   document.body.appendChild(div);
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(function(){ div.remove(); state.toast = null; }, 5200);
+  state.toastTimer = setTimeout(function(){ div.remove(); state.toast = null; }, durationMs || 5200);
 }
 
 /* ------------------------- page maths (as full app) ------------------------- */
@@ -1049,78 +1049,254 @@ function hydrateScans(root){
     }).catch(function(){});
   });
 }
-function cacheScan(card){
-  if (!card || card.isArt || !card.cardId || state.scanKeys.has(card.cardId))
-    return Promise.resolve(false);
-  var sources = cardImageSources(card,"low");
-  var tryNext = function(i){
-    if (i >= sources.length) return Promise.resolve(false);
+/* A whole-library save can mean hundreds of detail + scan requests.
+   Running six at once with no retries used to lose a bunch of cards to
+   transient failures (rate limits, dropped requests, busy storage)
+   that a later per-binder pass picked up fine — and then report them
+   as if they had no scan. So: fewer workers, a little pacing between
+   cards, and automatic retry passes at lower concurrency for anything
+   that merely failed. Only a scan source that answers "not here"
+   (404/410, or the fallback CDN's card-back placeholder) counts as
+   truly having no scan; everything else is retried, then reported as
+   failed — never as missing. */
+var scanPassConcurrency = [3, 2, 1];     /* initial pass, then retries */
+var scanPassPacingMs = [75, 200, 350];   /* pause between cards, per worker */
+var scanRetryDelaysMs = [2500, 6000];    /* backoff before each retry pass */
+function scanDelay(ms){
+  return new Promise(function(resolve){ setTimeout(resolve, ms); });
+}
+/* Resolves {status}: "saved" | "already" | "no-scan" (every source
+   said the scan isn't there) | "no-source" (no scan address known yet)
+   | "failed" (something transient went wrong — worth retrying). */
+function cacheScanDetailed(card, extraSources){
+  if (!card || card.isArt || !card.cardId) return Promise.resolve({ status:"no-scan" });
+  if (state.scanKeys.has(card.cardId)) return Promise.resolve({ status:"already" });
+  var seen = new Set(), sources = [];
+  (extraSources || []).concat(cardImageSources(card,"low")).forEach(function(src){
+    if (src && !seen.has(src)){ seen.add(src); sources.push(src); }
+  });
+  if (!sources.length) return Promise.resolve({ status:"no-source" });
+  function missingError(msg){
+    var err = new Error(msg); err.missingScan = true; return err;
+  }
+  var tryNext = function(i, sawFailure){
+    if (i >= sources.length)
+      return Promise.resolve({ status: sawFailure ? "failed" : "no-scan" });
     return fetch(sources[i]).then(function(res){
-      if (!res.ok) throw new Error("scan " + res.status);
+      if (!res.ok){
+        if (res.status === 404 || res.status === 410)
+          throw missingError("scan " + res.status);
+        throw new Error("scan " + res.status);
+      }
       return res.blob();
     }).then(function(blob){
       if (!blob || blob.size === 0) throw new Error("empty scan");
       /* the fallback CDN serves a 640x892 card back for missing cards */
+      if (typeof createImageBitmap !== "function") return blob;
       return createImageBitmap(blob).then(function(bmp){
         var isBack = sources[i].indexOf("https://images.pokemontcg.io/") === 0 &&
           bmp.width === 640 && bmp.height === 892;
         if (bmp.close) bmp.close();
-        if (isBack) throw new Error("card back placeholder");
+        if (isBack) throw missingError("card back placeholder");
         return blob;
       }).catch(function(err){
-        if (err && err.message === "card back placeholder") throw err;
+        if (err && err.missingScan) throw err;
         return blob; /* undecodable here still may render in an <img> */
       });
     }).then(function(blob){
       return idbPut("scans",card.cardId,{ blob:blob, bytes:blob.size, savedAt:new Date().toISOString() })
-        .then(function(){ state.scanKeys.add(card.cardId); return true; });
-    }).catch(function(){ return tryNext(i+1); });
+        .then(function(){ state.scanKeys.add(card.cardId); return { status:"saved" }; });
+    }).catch(function(err){
+      return tryNext(i+1, sawFailure || !(err && err.missingScan));
+    });
   };
-  return tryNext(0);
+  return tryNext(0, false);
+}
+function cacheScan(card){
+  return cacheScanDetailed(card).then(function(res){ return res.status === "saved"; });
 }
 function downloadScans(binders, label){
-  /* One pass saves scans and fills in any missing card details, so a
-     card whose backup held only set code + number reads fully offline. */
-  var wanted = new Map();
+  /* Saves scans and fills in any missing card details, so a card whose
+     backup held only set code + number reads fully offline. Covers
+     every card in the binders given — the whole library from the menu,
+     one binder from its page — deduped by card id, so the same card in
+     two binders (or two finishes) downloads once. Copies of a card can
+     disagree (one saved with a scan address, one without), so scan
+     sources are unioned across copies and detail is fetched for a copy
+     that actually needs it; the fill-in then applies to every copy. */
+  if (state.scanJob){
+    showToast("Card scans are already saving — let that finish first.");
+    return;
+  }
+  var byCardId = new Map();
   binders.forEach(function(b){
     b.cards.forEach(function(c){
       if (c.isArt || !c.cardId) return;
-      var scanWanted = (c.imageBase || (c.setId && c.localId)) && !state.scanKeys.has(c.cardId);
-      if (scanWanted || cardNeedsDetail(c)) wanted.set(c.cardId,c);
+      var entry = byCardId.get(c.cardId);
+      if (!entry){
+        entry = {
+          cardId:c.cardId, card:c, detailCard:null, copies:[], sources:[],
+          scanStatus: state.scanKeys.has(c.cardId) ? "already" : null,
+          detailStatus:null, detailChanged:false
+        };
+        byCardId.set(c.cardId, entry);
+      }
+      entry.copies.push(c);
+      cardImageSources(c,"low").forEach(function(src){
+        if (entry.sources.indexOf(src) < 0) entry.sources.push(src);
+      });
+      if (!entry.detailCard && cardNeedsDetail(c)) entry.detailCard = c;
+      if (!entry.card.imageBase && c.imageBase) entry.card = c;
     });
   });
-  var list = Array.from(wanted.values());
-  if (!list.length){
-    showToast("Every card scan and detail in " + label + " is already saved on this device.");
+  var entries = Array.from(byCardId.values());
+  if (!entries.length){
+    showToast("There are no card scans to save in " + label + " yet.");
+    return;
+  }
+  var work = entries.filter(function(entry){
+    return entry.scanStatus !== "already" || !!entry.detailCard;
+  });
+  if (!work.length){
+    showToast("Every card scan and detail in " + label + " is already saved on this device (" +
+      entries.length + (entries.length===1?" card":" cards") + ").");
     return;
   }
   if (!state.online){
     showToast("You're offline — card scans and details can only be saved while you have a connection.");
     return;
   }
-  state.scanJob = { done:0, total:list.length, saved:0, details:0, label:label };
+  var job = {
+    done:0, total:work.length, label:label,
+    phase:"initial", retryRound:0, retryTotal:0, wentOffline:false
+  };
+  state.scanJob = job;
   render();
-  var idx = 0;
-  function worker(){
-    if (idx >= list.length) return Promise.resolve();
-    var card = list[idx++];
-    return fetchAndApplyCardDetail(card).then(function(res){
-      if (res && res.changed) state.scanJob.details++;
-      return cacheScan(card);
-    }).then(function(ok){
-      state.scanJob.done++;
-      if (ok || state.scanKeys.has(card.cardId)) state.scanJob.saved++;
-      renderScanJob();
-      return worker();
+
+  function refreshSources(entry){
+    entry.copies.forEach(function(c){
+      cardImageSources(c,"low").forEach(function(src){
+        if (entry.sources.indexOf(src) < 0) entry.sources.push(src);
+      });
+      if (!entry.card.imageBase && c.imageBase) entry.card = c;
     });
   }
-  var workers = [];
-  for (var i=0;i<6;i++) workers.push(worker());
-  Promise.all(workers).then(function(){
-    var job = state.scanJob; state.scanJob = null;
-    showToast("Saved " + job.saved + " of " + job.total + " card scans on this device" +
-      (job.details ? " and filled in details for " + job.details + (job.details===1?" card":" cards") : "") +
-      (job.saved < job.total ? " — the rest have no scan in the database yet, or couldn't load. Their names still show offline." : ". They'll show with no connection."));
+  function processEntry(entry){
+    var detailStep = Promise.resolve();
+    if (entry.detailStatus !== "ok" && entry.detailStatus !== "unavailable"){
+      detailStep = fetchAndApplyCardDetail(entry.detailCard || entry.card).then(function(res){
+        if (res && res.changed) entry.detailChanged = true;
+        if (res && res.ok) entry.detailStatus = "ok";
+        else if (res && res.permanent) entry.detailStatus = "unavailable";
+        else entry.detailStatus = "failed";
+        refreshSources(entry);
+      });
+    }
+    return detailStep.then(function(){
+      if (entry.scanStatus === "already" || entry.scanStatus === "saved" ||
+          entry.scanStatus === "no-scan")
+        return entry;
+      return cacheScanDetailed(entry.card, entry.sources).then(function(res){
+        if (res.status === "no-source")
+          /* No scan address even after asking the database: if the
+             detail fetch merely failed, retrying may yet reveal one;
+             if it answered, this card truly has no scan there. */
+          entry.scanStatus = entry.detailStatus === "failed" ? "failed" : "no-scan";
+        else entry.scanStatus = res.status;
+        return entry;
+      });
+    }).catch(function(){
+      /* One card blowing up must not sink the whole library pass. */
+      if (!entry.detailStatus) entry.detailStatus = "failed";
+      if (entry.scanStatus !== "already" && entry.scanStatus !== "saved" &&
+          entry.scanStatus !== "no-scan")
+        entry.scanStatus = "failed";
+      return entry;
+    });
+  }
+  function runPass(list, passIndex){
+    job.phase = passIndex === 0 ? "initial" : "retry";
+    job.retryRound = passIndex;
+    job.done = 0;
+    job.total = list.length;
+    render();
+    renderScanJob();
+    var concurrency = scanPassConcurrency[Math.min(passIndex, scanPassConcurrency.length-1)];
+    var pacing = scanPassPacingMs[Math.min(passIndex, scanPassPacingMs.length-1)];
+    var idx = 0;
+    function worker(){
+      if (idx >= list.length) return Promise.resolve();
+      var entry = list[idx++];
+      return processEntry(entry).then(function(){
+        job.done++;
+        renderScanJob();
+        return scanDelay(pacing).then(worker);
+      });
+    }
+    var workers = [];
+    for (var i=0;i<Math.min(concurrency, list.length);i++) workers.push(worker());
+    return Promise.all(workers);
+  }
+  function retryPasses(round){
+    if (round > scanRetryDelaysMs.length) return Promise.resolve();
+    var pending = work.filter(function(entry){
+      return entry.scanStatus === "failed" || entry.detailStatus === "failed";
+    });
+    if (!pending.length) return Promise.resolve();
+    if (!state.online){ job.wentOffline = true; return Promise.resolve(); }
+    job.phase = "waiting";
+    job.retryRound = round;
+    job.retryTotal = pending.length;
+    job.done = 0;
+    job.total = pending.length;
+    render();
+    renderScanJob();
+    return scanDelay(scanRetryDelaysMs[round-1]).then(function(){
+      if (!state.online){ job.wentOffline = true; return null; }
+      return runPass(pending, round);
+    }).then(function(){ return retryPasses(round+1); });
+  }
+  function countWhere(list, test){
+    return list.filter(test).length;
+  }
+  runPass(work, 0).then(function(){ return retryPasses(1); }).then(function(){
+    var newlySaved = countWhere(entries,function(e){ return e.scanStatus === "saved"; });
+    var alreadySaved = countWhere(entries,function(e){ return e.scanStatus === "already"; });
+    var noScan = countWhere(entries,function(e){ return e.scanStatus === "no-scan"; });
+    var failed = countWhere(entries,function(e){ return e.scanStatus === "failed"; });
+    var detailsFilled = countWhere(entries,function(e){ return e.detailChanged; });
+    var detailsFailed = countWhere(entries,function(e){ return e.detailStatus === "failed"; });
+    var detailsUnavailable = countWhere(entries,function(e){ return e.detailStatus === "unavailable"; });
+    state.scanJob = null;
+    var msg;
+    if (!noScan && !failed){
+      msg = "All " + entries.length + (entries.length===1?" card scan":" card scans") +
+        " in " + label + (entries.length===1?" is":" are") +
+        " saved on this device (" + newlySaved + " newly saved, " +
+        alreadySaved + " already saved). They'll show with no connection.";
+    } else {
+      msg = "Card scans in " + label + " (" + entries.length +
+        (entries.length===1?" card":" cards") + "): " + newlySaved + " newly saved, " +
+        alreadySaved + " already saved, " + noScan + " with no scan in the database yet, " +
+        failed + " still couldn't load after retries.";
+    }
+    if (detailsFilled)
+      msg += " Filled in details for " + detailsFilled + (detailsFilled===1?" card.":" cards.");
+    if (detailsUnavailable)
+      msg += " The database has no fuller details for " + detailsUnavailable +
+        (detailsUnavailable===1?" card.":" cards.");
+    if (detailsFailed)
+      msg += " Details for " + detailsFailed + (detailsFailed===1?" card":" cards") +
+        " still couldn't load after retries.";
+    if (failed || detailsFailed)
+      msg += job.wentOffline
+        ? " You went offline during the save — run it again while online to pick up the rest."
+        : " Run it again while online to pick up the rest; their names still show offline meanwhile.";
+    showToast(msg, 10000);
+    render();
+  }).catch(function(){
+    state.scanJob = null;
+    showToast("Saving card scans didn't finish — run it again while online to pick up the rest.");
     render();
   });
 }
@@ -1128,9 +1304,19 @@ function renderScanJob(){
   var bar = document.getElementById("scan-job-bar");
   var text = document.getElementById("scan-job-text");
   if (!state.scanJob) return;
-  var pct = state.scanJob.total ? Math.round(state.scanJob.done/state.scanJob.total*100) : 100;
+  var job = state.scanJob;
+  var pct = job.total ? Math.round(job.done/job.total*100) : 100;
   if (bar) bar.style.width = pct + "%";
-  if (text) text.textContent = "Saving card scans for offline: " + state.scanJob.done + " of " + state.scanJob.total + "…";
+  if (!text) return;
+  if (job.phase === "waiting")
+    text.textContent = "Some cards didn't load — retrying missing scans for " +
+      job.retryTotal + (job.retryTotal===1?" card":" cards") +
+      " in a moment (retry " + job.retryRound + " of " + scanRetryDelaysMs.length + ")…";
+  else if (job.phase === "retry")
+    text.textContent = "Retrying missing scans (retry " + job.retryRound + " of " +
+      scanRetryDelaysMs.length + "): " + job.done + " of " + job.total + "…";
+  else
+    text.textContent = "Saving card scans for offline: " + job.done + " of " + job.total + "…";
 }
 
 /* =====================================================================
@@ -1159,7 +1345,11 @@ function setIdOf(cardId, localId){
 }
 function tcgdexFetch(path){
   return fetch(TCGDEX + path, { headers:{ Accept:"application/json" } }).then(function(res){
-    if (!res.ok) throw new Error("The card database answered " + res.status + ".");
+    if (!res.ok){
+      var err = new Error("The card database answered " + res.status + ".");
+      err.status = res.status;
+      throw err;
+    }
     return res.json();
   });
 }
@@ -1320,12 +1510,15 @@ function searchCards(opts){
   }
   return chain2.then(finish);
 }
-function fetchCardFacts(cardId){
+/* Resolves {facts, permanent}: permanent means the database answered
+   that this card isn't there (404/410), so retrying won't help; any
+   other failure is transient and worth another attempt. */
+function fetchCardFactsResult(cardId){
   return tcgdexFetch("/cards/" + encodeURIComponent(cardId)).then(function(c){
-    if (!c || typeof c !== "object") return null;
+    if (!c || typeof c !== "object") return { facts:null, permanent:false };
     var set = (c.set && typeof c.set === "object") ? c.set : {};
     function str(v){ return (typeof v === "string" && v.length) ? v : null; }
-    return {
+    return { facts:{
       cardId:typeof c.id === "string" ? c.id : cardId,
       name:typeof c.name === "string" ? c.name : "Unknown card",
       localId:typeof c.localId === "string" ? c.localId : "",
@@ -1336,8 +1529,13 @@ function fetchCardFacts(cardId){
       hp:typeof c.hp === "number" ? c.hp : null,
       stage:str(c.stage), evolvesFrom:str(c.evolveFrom) || str(c.evolvesFrom),
       illustrator:str(c.illustrator), description:str(c.description)
-    };
-  }).catch(function(){ return null; });
+    }, permanent:false };
+  }).catch(function(err){
+    return { facts:null, permanent: !!(err && (err.status === 404 || err.status === 410)) };
+  });
+}
+function fetchCardFacts(cardId){
+  return fetchCardFactsResult(cardId).then(function(res){ return res.facts; });
 }
 
 /* ------------------- filling in missing card details -------------------
@@ -1390,16 +1588,17 @@ function applyCardFacts(card, facts){
 }
 var detailFetchInFlight = {};   /* cardId -> Promise */
 var detailFetchDone = new Set(); /* uids fetched OK this session, even if the database itself lacks a field */
-/* Resolves {ok, changed}. Applies to every placed copy of the card. */
+/* Resolves {ok, changed, permanent}. Applies to every placed copy. */
 function fetchAndApplyCardDetail(card){
   if (!cardNeedsDetail(card) || detailFetchDone.has(card.uid))
     return Promise.resolve({ ok:true, changed:false, skipped:true });
   if (!state.online) return Promise.resolve({ ok:false, changed:false, offline:true });
   var cardId = card.cardId;
   if (detailFetchInFlight[cardId]) return detailFetchInFlight[cardId];
-  var job = fetchCardFacts(cardId).then(function(facts){
+  var job = fetchCardFactsResult(cardId).then(function(result){
     delete detailFetchInFlight[cardId];
-    if (!facts) return { ok:false, changed:false };
+    var facts = result.facts;
+    if (!facts) return { ok:false, changed:false, permanent:result.permanent };
     var changed = false;
     state.binders.forEach(function(b){
       b.cards.forEach(function(c){
@@ -1495,7 +1694,7 @@ function scanJobHtml(){
   return '<div class="panel" style="margin-bottom:1rem" role="status">' +
     '<strong id="scan-job-text">Saving card scans for offline…</strong>' +
     '<div class="progress-line"><i id="scan-job-bar"></i></div>' +
-    '<span class="small muted">Keep the app open while scans download. Saved scans show in pockets with no connection.</span></div>';
+    '<span class="small muted">Keep the app open while scans download. Anything that doesn\'t load is retried automatically; saved scans show in pockets with no connection.</span></div>';
 }
 function emptyShelfHtml(){
   return '<section class="panel empty-hero">' +
