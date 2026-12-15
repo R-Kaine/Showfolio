@@ -476,6 +476,31 @@ function showToast(msg){
 }
 
 /* ------------------------- page maths (as full app) ------------------------- */
+/* Legacy files can store the card after a double-wide piece in the
+   pocket that piece covers (span 2 at position 1, next card also at
+   position 2): the stored positions after it never counted the extra
+   pocket. Drawing both makes one grid cell too many and pushes the
+   last pocket onto a phantom row. Normalising walks the cards in
+   pocket order and, from the first overlap on, shifts that card and
+   everything after it by the overlap, preserving their stored gaps.
+   Correctly stored double-wides (next card already skips the covered
+   pocket) and ordinary empty pockets are left exactly as they are,
+   and no card is ever hidden. Applied on import and on loading the
+   on-device library (which re-validates through the importer), so
+   View, Edit, move targets, page count and export all agree. */
+function normalizeCardPositions(cards){
+  var ordered = cards.map(function(card,index){ return { card:card, index:index }; })
+    .sort(function(a,b){ return (a.card.position - b.card.position) || (a.index - b.index); });
+  var shift = 0, nextFree = 0;
+  ordered.forEach(function(entry){
+    var card = entry.card;
+    var pos = card.position + shift;
+    if (pos < nextFree){ shift += nextFree - pos; pos = nextFree; }
+    card.position = pos;
+    nextFree = pos + Math.max(1,card.span||1);
+  });
+  return ordered.map(function(entry){ return entry.card; });
+}
 function binderMaxEnd(binder){
   var maxEnd = -1;
   binder.cards.forEach(function(c){
@@ -755,17 +780,26 @@ function validateBinder(raw){
   }
   if (!Array.isArray(raw.cards) || raw.cards.length > 5000)
     throw new Error("A binder in the file holds too many cards (over 5,000).");
+  var cards = normalizeCardPositions(raw.cards.map(validateCard));
+  var maxEnd = -1;
+  cards.forEach(function(c){
+    var end = c.position + Math.max(1,c.span||1) - 1;
+    if (end > maxEnd) maxEnd = end;
+  });
   return {
     name:reqName(raw.name,60,"A binder name"),
     pockets:raw.pockets,
     coverColor:raw.coverColor,
     coverStyle:raw.coverStyle,
-    pageCount:optInt(raw.pageCount,1,1,1000,"A binder page count"),
+    /* A normalised overlap can spill onto one more page than the file
+       claimed; the page count must cover the cards as laid out. */
+    pageCount:Math.max(optInt(raw.pageCount,1,1,1000,"A binder page count"),
+      maxEnd < 0 ? 1 : Math.floor(maxEnd / raw.pockets) + 1),
     greyUnownedInView:optBool(raw.greyUnownedInView,false,"A binder display flag"),
     readOnly:optBool(raw.readOnly,false,"A binder view-only flag"),
     updatedAt:updatedAt,
     coverArt:(raw.coverArt === undefined || raw.coverArt === null) ? null : raw.coverArt,
-    cards:raw.cards.map(validateCard)
+    cards:cards
   };
 }
 /* Validates a parsed .showfolio object whole — pictures and file-wide
@@ -893,7 +927,7 @@ function binderFromExport(data, finalName, sourceDevice){
     greyUnownedInView:data.greyUnownedInView, readOnly:data.readOnly,
     updatedAt:data.updatedAt || now, sourceDevice:sourceDevice||null,
     coverArt:data.coverArt||null,
-    cards:data.cards.map(function(c){
+    cards:normalizeCardPositions(data.cards.map(function(c){
       return {
         uid:uid(), cardId:c.cardId, name:c.name, localId:c.localId, setId:c.setId,
         setName:c.setName, imageBase:c.imageBase, rarity:c.rarity, category:c.category,
@@ -902,7 +936,7 @@ function binderFromExport(data, finalName, sourceDevice){
         variant:c.variant, owned:c.owned, position:c.position, span:c.span,
         image:c.image||null, isArt:!!c.image
       };
-    })
+    }))
   };
 }
 /* decisions: array of "add"|"keepBoth"|"replace"|"skip" per file binder.
@@ -1735,10 +1769,10 @@ function importSheetHtml(){
         '" aria-pressed="' + (decision===value) + '">' + label + '</button>';
     }
     var choices = clash
-      ? '<p class="small muted">You already have a binder called “' + esc(b.name) + '” on this device (' +
+      ? '<p class="small muted">You already have a binder called “' + esc(b.name) + '” on this device — that\'s the “Old” binder (' +
         clash.cards.length + (clash.cards.length===1?" card":" cards") + ', changed ' + esc(formatWhen(clash.updatedAt)) +
-        '). Nothing is overwritten unless you pick “Keep that one”.</p><div class="seg">' +
-        btn("skip","Keep this one") + btn("replace","Keep that one") + btn("keepBoth","Keep both") + '</div>'
+        '). The one in this file is the “New” binder. Nothing is overwritten unless you pick Keep “New” binder.</p><div class="seg">' +
+        btn("replace","Keep “New” binder") + btn("skip","Keep “Old” binder") + btn("keepBoth","Keep both") + '</div>'
       : '<div class="seg">' + btn("add","Import") + btn("skip","Skip") + '</div>';
     return '<div class="import-row"><h3 class="font-display">“' + esc(b.name) + '”</h3>' +
       '<p class="small muted" style="margin:.2rem 0 .6rem">' + b.cards.length + (b.cards.length===1?" card":" cards") +
@@ -2476,6 +2510,7 @@ Promise.all([idbGet("kv","library"), refreshScanKeys()]).then(function(results){
    round-trip and persistence without touching the visible UI. */
 window.__showfolioStandalone = {
   validateShowfolioFile:validateShowfolioFile,
+  normalizeCardPositions:normalizeCardPositions,
   buildExportFile:buildExportFile,
   applyImport:applyImport,
   parseSearchQuery:parseSearchQuery,
