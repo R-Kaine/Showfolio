@@ -1,0 +1,2496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#5f2d91" />
+<link rel="icon" href="assets/showfolio-logo-final.webp" />
+<title>Showfolio</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Showfolio" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&display=swap" rel="stylesheet" />
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e8e2d4; --surface:#f7f3ea; --box:#ffffff; --text:#1c2333; --dim:#6f6a5c;
+  --border:#d8d0bd; --accent:#e3350d; --radius:12px; --cover:#16213b; --cover-text:#f2ecdd;
+  --gold:#c9a227; --owned:#2fbf5f; --needed:#e5484d; --danger:#c22e0a;
+  --pocket:#efe9da; --pocket-border:#cfc5ab; --shadow:0 10px 28px rgba(28,35,51,.18);
+  --menu-scale:1; --binder-size:150px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0d1526; --surface:#16213b; --box:#101a30; --text:#f2ecdd; --dim:#9aa3b8;
+    --border:#2c3a5c; --accent:#ff5a36; --cover:#0a1120; --gold:#d9b545; --danger:#ff8a70;
+    --pocket:#1a2745; --pocket-border:#33456e; --shadow:0 10px 28px rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0d1526; --surface:#16213b; --box:#101a30; --text:#f2ecdd; --dim:#9aa3b8;
+  --border:#2c3a5c; --accent:#ff5a36; --cover:#0a1120; --gold:#d9b545; --danger:#ff8a70;
+  --pocket:#1a2745; --pocket-border:#33456e; --shadow:0 10px 28px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+button{font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+input,select,textarea{font:inherit;color:var(--text);background:var(--box);border:1px solid var(--border);border-radius:10px;padding:.55rem .7rem;width:100%}
+textarea{resize:vertical}
+label{font-size:.9rem;font-weight:600}
+.font-display{font-family:"Archivo",system-ui,sans-serif}
+.muted{color:var(--dim)} .small{font-size:.85rem} .danger{color:var(--danger)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:.45rem;
+  border:1px solid var(--border);background:var(--box);color:var(--text);
+  border-radius:var(--radius);padding:.55rem 1rem;font-weight:700;text-decoration:none;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{background:transparent}
+.btn.small-btn{padding:.35rem .75rem;font-size:.88rem;border-radius:999px}
+.btn.danger-btn{color:var(--danger);border-color:var(--danger);background:transparent}
+.chip{
+  display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--border);
+  background:var(--box);color:var(--text);border-radius:999px;padding:.35rem .8rem;font-weight:700;font-size:.88rem;
+}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.pill{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.18rem .6rem;font-size:.75rem;font-weight:800;background:var(--surface);border:1px solid var(--border)}
+.pill .dot{width:.55rem;height:.55rem;border-radius:50%;background:var(--owned)}
+.pill.off .dot{background:var(--needed)}
+/* ---------- header / menu ---------- */
+header.top{
+  position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:.6rem;
+  padding:.5rem .75rem;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--border);
+}
+.logo-btn{
+  flex:0 0 auto;border:2px solid var(--border);background:#fff;border-radius:14px;padding:2px;
+  width:calc(46px * var(--menu-scale));height:calc(46px * var(--menu-scale));overflow:hidden;
+}
+.logo-btn img{width:100%;height:100%;object-fit:cover;display:block;border-radius:10px}
+.top-title{min-width:0;flex:1}
+.top-title h1{margin:0;font-size:1.15rem;font-weight:900;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-title p{margin:0;font-size:.75rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mode-toggle{display:flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:var(--box)}
+.mode-toggle button{border:0;background:transparent;padding:.45rem .9rem;font-weight:800;color:var(--dim)}
+.mode-toggle button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.icon-btn{border:1px solid var(--border);background:var(--box);color:var(--text);border-radius:999px;width:2.5rem;height:2.5rem;display:inline-flex;align-items:center;justify-content:center;font-size:1.05rem;flex:0 0 auto}
+.menu-drawer{
+  position:fixed;inset:0;z-index:60;background:rgba(10,14,26,.45);
+}
+.menu-panel{
+  position:absolute;top:0;left:0;bottom:0;width:min(300px,86vw);background:var(--surface);
+  border-right:1px solid var(--border);padding:1rem;display:flex;flex-direction:column;gap:.4rem;overflow:auto;
+  padding-bottom:max(1rem,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+.menu-panel .menu-logo{display:flex;align-items:center;gap:.7rem;margin-bottom:.6rem}
+.menu-panel .menu-logo img{width:54px;height:54px;border-radius:12px;object-fit:cover;background:#fff;border:1px solid var(--border)}
+.menu-item{
+  display:flex;align-items:center;gap:.6rem;width:100%;text-align:left;border:0;background:transparent;
+  color:var(--text);font-weight:700;padding:.7rem .6rem;border-radius:10px;font-size:calc(1rem * var(--menu-scale));
+}
+.menu-item:hover{background:var(--box)}
+.menu-item .sub{display:block;font-weight:500;font-size:.8rem;color:var(--dim)}
+/* ---------- layout ---------- */
+main{max-width:1180px;margin:0 auto;padding:1rem .9rem 3rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0 1rem}
+.toolbar .spacer{flex:1}
+h2.section{font-size:1.35rem;font-weight:900;margin:.2rem 0}
+.panel{background:var(--box);border:1px solid var(--border);border-radius:16px;padding:1rem;box-shadow:var(--shadow)}
+/* ---------- shelf ---------- */
+.shelf-grid{
+  display:grid;gap:1.4rem 1rem;justify-items:center;
+  grid-template-columns:repeat(auto-fill,minmax(min(var(--binder-size),42vw),1fr));
+}
+.shelf-cell{width:100%;max-width:calc(var(--binder-size) * 1.25);display:flex;flex-direction:column;align-items:center}
+.cover{
+  position:relative;width:100%;aspect-ratio:63/88;border-radius:8px 14px 14px 8px;overflow:hidden;
+  border:0;padding:0;text-align:left;color:var(--cover-text);box-shadow:var(--shadow);
+  container-type:inline-size;
+}
+.cover::before{content:"";position:absolute;inset:0 auto 0 0;width:7%;background:rgba(0,0,0,.28);z-index:2}
+.cover::after{content:"";position:absolute;inset:4.5% 4.5% 4.5% 11%;border:1.5px dashed rgba(255,255,255,.45);border-radius:8px;z-index:2;pointer-events:none}
+.cover img.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover .cover-name{
+  position:absolute;z-index:3;left:14%;right:8%;top:9%;
+  font-family:"Archivo",system-ui,sans-serif;font-weight:900;line-height:1.12;
+  font-size:11cqw;overflow-wrap:anywhere;text-shadow:0 2px 10px rgba(0,0,0,.45);
+}
+.cover .cover-meta{
+  position:absolute;z-index:3;left:14%;right:8%;bottom:8%;font-size:6.2cqw;font-weight:700;
+  text-shadow:0 1px 6px rgba(0,0,0,.5);line-height:1.35;
+}
+.cover .view-only-tag{
+  position:absolute;z-index:3;top:4%;right:5%;background:rgba(0,0,0,.55);color:#fff;
+  font-size:5.4cqw;font-weight:800;border-radius:999px;padding:.2em .7em;
+}
+.shelf-plank{width:112%;height:12px;margin-top:-2px;border-radius:3px;
+  background:linear-gradient(180deg,#a9743f,#7d5227);box-shadow:0 6px 10px rgba(0,0,0,.25)}
+.shelf-caption{margin-top:.55rem;text-align:center;font-size:.85rem;color:var(--dim);line-height:1.35}
+.shelf-caption strong{color:var(--text)}
+.progress{height:7px;border-radius:99px;background:color-mix(in srgb,var(--needed) 55%,var(--box));overflow:hidden;margin-top:.35rem;width:100%}
+.progress>i{display:block;height:100%;background:var(--owned)}
+/* edit list */
+.binder-row{display:flex;gap:.9rem;align-items:center;background:var(--box);border:1px solid var(--border);border-radius:16px;padding:.8rem;margin-bottom:.7rem;box-shadow:var(--shadow)}
+.binder-row .mini-cover{flex:0 0 54px;width:54px;aspect-ratio:63/88;border-radius:5px 9px 9px 5px;overflow:hidden;position:relative;color:var(--cover-text)}
+.binder-row .mini-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.binder-row .grow{flex:1;min-width:0}
+.binder-row h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
+.row-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.45rem}
+/* ---------- binder pages ---------- */
+.binder-head{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.8rem}
+.binder-head h2{margin:0;font-size:1.4rem;font-weight:900;overflow-wrap:anywhere}
+.spread{display:grid;grid-template-columns:1fr;gap:1rem;align-items:stretch;max-width:680px;margin:0 auto}
+@media (min-width:820px){ .spread.two{grid-template-columns:1fr 1fr;max-width:1020px} }
+.page{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:.8rem;
+  box-shadow:var(--shadow);
+}
+.page.inside-cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.6rem;min-height:320px;color:var(--cover-text)}
+.page.inside-cover .ic-name{font-family:"Archivo",system-ui,sans-serif;font-weight:900;font-size:1.6rem;overflow-wrap:anywhere;padding:0 1rem}
+.page-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;font-weight:800}
+.pocket-grid{display:grid;gap:.55rem}
+.pocket{
+  position:relative;aspect-ratio:63/88;border-radius:9px;overflow:hidden;padding:0;
+  background:var(--pocket);border:1.5px dashed var(--pocket-border);color:var(--dim);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;text-align:center;
+}
+.pocket.filled{border-style:solid;border-color:var(--border);background:var(--box)}
+.pocket img.card-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pocket .fallback-name{padding:.5rem;font-weight:800;color:var(--text);font-size:.85rem;overflow-wrap:anywhere;line-height:1.25}
+.pocket .fallback-sub{font-size:.7rem;color:var(--dim);padding:0 .4rem}
+.pocket .empty-plus{font-size:1.4rem;line-height:1}
+.pocket .empty-num{font-size:.68rem;font-weight:700}
+.pocket.span2{aspect-ratio:auto}
+.badge{
+  position:absolute;z-index:3;bottom:4px;left:4px;border-radius:999px;padding:.12rem .5rem;
+  font-size:.62rem;font-weight:900;white-space:nowrap;box-shadow:0 1px 5px rgba(0,0,0,.35);
+}
+.badge.reverse{background:#0e7c86;color:#fff}
+.badge.holo{background:var(--gold);color:#1c2333}
+.badge.needed{left:auto;right:4px;background:var(--needed);color:#fff}
+.badge.owned-tag{left:auto;right:4px;background:rgba(20,90,45,.88);color:#fff}
+img.dimmed{opacity:.45;filter:grayscale(1)}
+.page-nav{display:flex;align-items:center;justify-content:center;gap:.7rem;margin:1rem 0;flex-wrap:wrap}
+.page-nav .where{font-weight:800;min-width:9rem;text-align:center}
+/* ---------- sheets / modals ---------- */
+.overlay{position:fixed;inset:0;z-index:70;background:rgba(10,14,26,.5);display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:700px){.overlay{align-items:center;padding:1rem}}
+.sheet{
+  background:var(--surface);color:var(--text);width:100%;max-width:720px;max-height:92dvh;overflow:auto;
+  border-radius:20px 20px 0 0;padding:1.1rem;
+  padding-bottom:max(1.1rem,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+@media (min-width:700px){.sheet{border-radius:20px}}
+.sheet h2{margin:.1rem 0 .6rem;font-size:1.3rem;font-weight:900}
+.sheet .close-row{display:flex;align-items:flex-start;gap:.6rem}
+.sheet .close-row h2{flex:1}
+.field{margin:.8rem 0}
+.field label{display:block;margin-bottom:.35rem}
+.field .hint{font-size:.82rem;color:var(--dim);margin-top:.3rem}
+.swatches{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.swatch{width:2.4rem;height:2.4rem;border-radius:50%;border:2px solid var(--border);padding:0}
+.swatch[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+input[type="color"]{width:3.2rem;height:2.4rem;padding:.15rem}
+input[type="range"]{padding:0}
+.checkline{display:flex;gap:.6rem;align-items:flex-start;font-weight:600}
+.checkline input{width:1.3rem;height:1.3rem;margin-top:.1rem;flex:0 0 auto;accent-color:var(--accent)}
+.seg{display:flex;flex-wrap:wrap;gap:.45rem}
+.card-detail-img{width:min(300px,80vw);aspect-ratio:63/88;object-fit:cover;border-radius:14px;display:block;margin:0 auto;box-shadow:var(--shadow);background:var(--pocket)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1rem;margin:1rem 0}
+.facts dt{color:var(--dim);font-size:.82rem}
+.facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.search-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:.7rem;margin-top:1rem}
+.result{border:1px solid var(--border);background:var(--box);border-radius:12px;padding:.45rem;text-align:left;color:var(--text);display:flex;flex-direction:column;gap:.35rem}
+.result .thumb{position:relative;aspect-ratio:63/88;border-radius:8px;overflow:hidden;background:var(--pocket)}
+.result .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.result .rname{font-weight:800;font-size:.85rem;line-height:1.25;overflow-wrap:anywhere}
+.result .rsub{font-size:.75rem;color:var(--dim)}
+.result .add-line{font-weight:800;color:var(--accent);font-size:.82rem}
+.import-row{border:1px solid var(--border);border-radius:14px;padding:.8rem;margin:.7rem 0;background:var(--box)}
+.import-row h3{margin:0 0 .3rem;overflow-wrap:anywhere}
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);z-index:90;max-width:min(92vw,560px);
+  bottom:calc(1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--text);color:var(--bg);border-radius:14px;padding:.8rem 1rem;font-weight:700;
+  box-shadow:var(--shadow);text-align:center;
+}
+.empty-hero{text-align:center;padding:1.6rem 1rem}
+.empty-hero img.logo{width:128px;height:128px;border-radius:24px;object-fit:cover;background:#fff;border:1px solid var(--border);box-shadow:var(--shadow)}
+.steps{text-align:left;max-width:560px;margin:1.2rem auto;line-height:1.55}
+.steps li{margin:.45rem 0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;margin-top:1rem}
+.progress-line{height:10px;background:var(--border);border-radius:99px;overflow:hidden;margin:.5rem 0}
+.progress-line>i{display:block;height:100%;background:var(--accent);width:0}
+.kbd-hint{font-size:.8rem;color:var(--dim);text-align:center}
+@media (max-width:620px){
+  .top-title p{display:none}
+  .pill .pill-label{display:none}
+  .pill{padding:.3rem}
+  header.top{gap:.45rem;padding:.5rem .55rem}
+  .mode-toggle button{padding:.45rem .6rem}
+  .top-title h1{font-size:1.05rem}
+}
+@media (max-width:520px){
+  main{padding:.8rem .6rem 3rem}
+  .page{padding:.55rem}
+  .pocket-grid{gap:.4rem}
+}
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<input id="import-file" type="file" accept=".showfolio,.json,application/json" hidden aria-label="Choose a .showfolio file to import" />
+<input id="art-file" type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choose a picture" />
+<script>
+"use strict";
+/* =====================================================================
+   Showfolio Standalone — core local-first build.
+   No server: the library lives in this device's IndexedDB, small
+   preferences in localStorage, card search talks straight to TCGdex.
+   .showfolio files use the exact format the full Showfolio app
+   exports (format "showfolio", version 1), so a whole-library backup
+   from the server version imports here and exports from here import
+   back there.
+   ===================================================================== */
+var TCGDEX = "https://api.tcgdex.net/v2/en";
+var MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+var MAX_FILE_CARDS = 20000;
+var MAX_FILE_IMAGE_BYTES = 64 * 1024 * 1024;
+var MAX_IMAGE_DIMENSION = 4096;
+var MAX_IMAGE_PIXELS = 16777216;
+var COVER_PRESETS = [
+  ["#5f2d91","Purple"],["#1f1f24","Black"],["#8c1d2f","Red"],["#14532d","Green"],
+  ["#1e3a5f","Navy"],["#0f766e","Teal"],["#b45309","Amber"],["#9d2449","Pink"],
+  ["#374151","Grey"],["#7c2d12","Brown"]
+];
+var ACCENT_PRESETS = [
+  ["#e3350d","Red"],["#ea580c","Orange"],["#d97706","Amber"],["#16a34a","Green"],
+  ["#0f766e","Teal"],["#2563eb","Blue"],["#5f2d91","Purple"],["#db2777","Pink"],["#4b5563","Grey"]
+];
+var PROMO_SET_IDS_FALLBACK = ["miscp","basep","wp","np","dpp","hgssp","bwp","xyp","smp","swshp","svp","P-A","mep"];
+
+/* ------------------------------ utilities ------------------------------ */
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function uid(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,10);
+}
+function slugify(name){
+  var s = String(name||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+  return s || "binder";
+}
+function formatWhen(iso){
+  if (!iso) return "never";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return "unknown";
+  return d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+}
+function formatBytes(n){
+  if (!n || n <= 0) return "0 KB";
+  if (n < 1024) return n + " B";
+  if (n < 1024*1024) return Math.round(n/1024) + " KB";
+  return (n/(1024*1024)).toFixed(1) + " MB";
+}
+function pocketCols(pockets){ if (pockets===4) return 2; if (pockets===12||pockets===16) return 4; return 3; }
+function variantLabel(v){ return v==="reverse" ? "Reverse holo" : v==="holo" ? "Holo" : null; }
+function clamp(n,lo,hi){ return Math.min(hi,Math.max(lo,n)); }
+
+/* ------------------------------ settings ------------------------------ */
+/* Small per-device preferences only. The library itself is in IndexedDB. */
+var SETTINGS_KEY = "showfolio-standalone-settings";
+var settings = {
+  themeMode:"system", accentColor:null, defaultView:"view",
+  menuScale:1, binderSize:150, deviceName:"", setupDone:false
+};
+function loadSettings(){
+  try{
+    var raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (raw){
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object"){
+        if (["system","light","dark"].indexOf(parsed.themeMode) >= 0) settings.themeMode = parsed.themeMode;
+        if (typeof parsed.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(parsed.accentColor)) settings.accentColor = parsed.accentColor;
+        if (parsed.defaultView === "edit" || parsed.defaultView === "view") settings.defaultView = parsed.defaultView;
+        if (typeof parsed.menuScale === "number") settings.menuScale = clamp(parsed.menuScale,0.6,1.5);
+        if (typeof parsed.binderSize === "number") settings.binderSize = clamp(Math.round(parsed.binderSize),100,220);
+        if (typeof parsed.deviceName === "string") settings.deviceName = parsed.deviceName.slice(0,60);
+        settings.setupDone = parsed.setupDone === true;
+      }
+    }
+  }catch(e){ /* private mode etc. — preferences just won't persist */ }
+}
+function saveSettings(){
+  try{ window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }catch(e){}
+  applySettings();
+}
+function applySettings(){
+  var root = document.documentElement;
+  if (settings.themeMode === "system") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", settings.themeMode);
+  if (settings.accentColor) root.style.setProperty("--accent", settings.accentColor);
+  else root.style.removeProperty("--accent");
+  root.style.setProperty("--menu-scale", String(settings.menuScale));
+  root.style.setProperty("--binder-size", settings.binderSize + "px");
+}
+
+/* ------------------------------ IndexedDB ------------------------------ */
+var DB_NAME = "showfolio-standalone";
+var dbPromise = null;
+function openDb(){
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise(function(resolve,reject){
+    if (!window.indexedDB){ reject(new Error("This browser has no IndexedDB, so the library can't be saved on this device.")); return; }
+    var req = indexedDB.open(DB_NAME,1);
+    req.onupgradeneeded = function(){
+      var db = req.result;
+      if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
+      if (!db.objectStoreNames.contains("scans")) db.createObjectStore("scans");
+    };
+    req.onsuccess = function(){ resolve(req.result); };
+    req.onerror = function(){ reject(req.error || new Error("The on-device library couldn't be opened.")); };
+  });
+  return dbPromise;
+}
+function idbGet(store,key){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var req = db.transaction(store,"readonly").objectStore(store).get(key);
+      req.onsuccess = function(){ resolve(req.result); };
+      req.onerror = function(){ reject(req.error); };
+    });
+  });
+}
+function idbPut(store,key,value){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx = db.transaction(store,"readwrite");
+      tx.objectStore(store).put(value,key);
+      tx.oncomplete = function(){ resolve(); };
+      tx.onerror = function(){ reject(tx.error); };
+      tx.onabort = function(){ reject(tx.error || new Error("Save was interrupted.")); };
+    });
+  });
+}
+function idbDelete(store,key){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx = db.transaction(store,"readwrite");
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = function(){ resolve(); };
+      tx.onerror = function(){ reject(tx.error); };
+    });
+  });
+}
+function idbKeys(store){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var req = db.transaction(store,"readonly").objectStore(store).getAllKeys();
+      req.onsuccess = function(){ resolve(req.result || []); };
+      req.onerror = function(){ reject(req.error); };
+    });
+  });
+}
+function idbClear(store){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx = db.transaction(store,"readwrite");
+      tx.objectStore(store).clear();
+      tx.oncomplete = function(){ resolve(); };
+      tx.onerror = function(){ reject(tx.error); };
+    });
+  });
+}
+
+/* ------------------------------ app state ------------------------------ */
+var state = {
+  loaded:false, loadError:null,
+  binders:[],               /* the whole library, shelf order */
+  mode:"view",              /* view | edit */
+  screen:"shelf",           /* shelf | binder */
+  openBinderId:null,
+  page:1,                   /* current page (edit / narrow view) */
+  spread:0,                 /* current spread (wide view) */
+  menuOpen:false,
+  sheet:null,               /* {kind:..., ...} modal sheet */
+  toast:null, toastTimer:null,
+  online: navigator.onLine !== false,
+  saveState:"saved",        /* saved | saving | error */
+  moveUid:null,             /* card being moved in edit */
+  search:null,              /* search sheet state */
+  importPreview:null,       /* {file, label, decisions} */
+  scanKeys:new Set(),       /* cardIds with a saved scan copy */
+  scanUrls:{},              /* cardId -> object URL */
+  scanJob:null              /* {done,total,label} while downloading scans */
+};
+function binderById(id){ return state.binders.find(function(b){ return b.id === id; }) || null; }
+function touch(binder){ binder.updatedAt = new Date().toISOString(); }
+var saveQueued = false, saveAgain = false;
+function persist(){
+  if (saveQueued){ saveAgain = true; return Promise.resolve(); }
+  saveQueued = true; state.saveState = "saving"; renderSaveState();
+  var snapshot = JSON.parse(JSON.stringify({ binders: state.binders }));
+  return idbPut("kv","library",snapshot).then(function(){
+    state.saveState = "saved";
+  }).catch(function(err){
+    state.saveState = "error";
+    showToast("Couldn't save on this device: " + (err && err.message ? err.message : err) + " Export a backup so you don't lose work.");
+  }).then(function(){
+    saveQueued = false; renderSaveState();
+    if (saveAgain){ saveAgain = false; return persist(); }
+  });
+}
+function renderSaveState(){
+  var el = document.getElementById("save-state");
+  if (!el) return;
+  el.textContent = state.saveState === "saving" ? "Saving on this device…"
+    : state.saveState === "error" ? "Save failed — export a backup"
+    : "Saved on this device";
+}
+function showToast(msg){
+  state.toast = msg;
+  var old = document.querySelector(".toast");
+  if (old) old.remove();
+  var div = document.createElement("div");
+  div.className = "toast"; div.setAttribute("role","status"); div.textContent = msg;
+  document.body.appendChild(div);
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(function(){ div.remove(); state.toast = null; }, 5200);
+}
+
+/* ------------------------- page maths (as full app) ------------------------- */
+function binderMaxEnd(binder){
+  var maxEnd = -1;
+  binder.cards.forEach(function(c){
+    var end = c.position + Math.max(1,c.span||1) - 1;
+    if (end > maxEnd) maxEnd = end;
+  });
+  return maxEnd;
+}
+function pageStats(binder){
+  var maxEnd = binderMaxEnd(binder);
+  var derived = Math.max(1, Math.floor(maxEnd / binder.pockets) + 1);
+  var effective = Math.max(binder.pageCount || 1, derived);
+  var lastPageFull = maxEnd + 1 === effective * binder.pockets;
+  return { derived:derived, effective:effective, displayed:effective + (lastPageFull ? 1 : 0), maxEnd:maxEnd };
+}
+function cardsByPosition(binder){
+  var map = {};
+  binder.cards.slice().sort(function(a,b){ return a.position - b.position; }).forEach(function(c){
+    if (!(c.position in map)) map[c.position] = c;
+  });
+  return map;
+}
+function occupiedSet(binder){
+  var set = new Set();
+  binder.cards.forEach(function(c){
+    for (var i=0;i<Math.max(1,c.span||1);i++) set.add(c.position+i);
+  });
+  return set;
+}
+function binderCounts(binder){
+  var owned = binder.cards.filter(function(c){ return c.owned; }).length;
+  return { total:binder.cards.length, owned:owned, needed:binder.cards.length-owned };
+}
+
+/* =====================================================================
+   .showfolio import validation.
+   Files are untrusted (they get shared around), so this mirrors the
+   full app's hardened importer: strict shapes (unknown fields reject
+   the file), capped counts and text, HTML stripped from text, picture
+   bytes checked against their real format (SVG and other active
+   content refused), dimensions capped, and card image bases allowed
+   only on the card database's own asset host.
+   ===================================================================== */
+function sanitizeText(raw){
+  return String(raw)
+    .replace(/<!--[\s\S]*?-->/g," ")
+    .replace(/<\/?[a-zA-Z][^>]*>/g," ")
+    .replace(/<![^>]*>/g," ")
+    .replace(/<\?[\s\S]*?\?>/g," ")
+    .replace(/[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,"")
+    .replace(/[ \t]+/g," ")
+    .trim();
+}
+function sanitizeLongText(raw){
+  return String(raw)
+    .replace(/<!--[\s\S]*?-->/g," ")
+    .replace(/<\/?[a-zA-Z][^>]*>/g," ")
+    .replace(/<![^>]*>/g," ")
+    .replace(/<\?[\s\S]*?\?>/g," ")
+    .replace(/[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,"")
+    .replace(/[ \t]+/g," ")
+    .replace(/\n{3,}/g,"\n\n")
+    .trim();
+}
+function sanitizeId(raw){ return String(raw).replace(/[^A-Za-z0-9._-]/g,"").slice(0,60); }
+function isObj(v){ return typeof v === "object" && v !== null && !Array.isArray(v); }
+function strictKeys(obj, allowed, what){
+  var keys = Object.keys(obj);
+  for (var i=0;i<keys.length;i++){
+    if (allowed.indexOf(keys[i]) < 0)
+      throw new Error("This file has a field Showfolio doesn't use (" + keys[i] + " in " + what + ") — it can't be trusted as a Showfolio file.");
+  }
+}
+function reqName(v,max,what){
+  if (typeof v !== "string" || v.length > max+400) throw new Error(what + " in the file is missing or too long.");
+  var s = sanitizeText(v).slice(0,max);
+  if (!s) throw new Error(what + " in the file is empty once markup is stripped.");
+  return s;
+}
+function optText(v,max){
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || v.length > max+400) throw new Error("A text field in the file is the wrong shape.");
+  return sanitizeText(v).slice(0,max) || null;
+}
+function optLongText(v,max){
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || v.length > max+1000) throw new Error("A text field in the file is the wrong shape.");
+  return sanitizeLongText(v).slice(0,max) || null;
+}
+function optBool(v,def,what){
+  if (v === undefined) return def;
+  if (typeof v !== "boolean") throw new Error(what + " in the file isn't a yes/no value.");
+  return v;
+}
+function optInt(v,def,min,max,what){
+  if (v === undefined) return def;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
+    throw new Error(what + " in the file is out of range.");
+  return v;
+}
+var IMAGE_BASE_PATTERN = /^https:\/\/assets\.tcgdex\.net\/[A-Za-z0-9._/-]+$/;
+function allowedImageBase(v){
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || v.length > 400) throw new Error("A card image address in the file is the wrong shape.");
+  var ok = IMAGE_BASE_PATTERN.test(v) && v.indexOf("..") < 0 && v.indexOf("//","https://".length) < 0;
+  return ok ? v : null; /* anything else is dropped, never loaded */
+}
+/* --- picture byte checking --- */
+function pngDims(b){
+  if (b.length < 24) return null;
+  if (b[12]!==0x49||b[13]!==0x48||b[14]!==0x44||b[15]!==0x52) return null;
+  var w = ((b[16]<<24)|(b[17]<<16)|(b[18]<<8)|b[19])>>>0;
+  var h = ((b[20]<<24)|(b[21]<<16)|(b[22]<<8)|b[23])>>>0;
+  return {width:w,height:h};
+}
+function jpegDims(b){
+  var off = 2;
+  while (off + 9 < b.length){
+    if (b[off] !== 0xff){ off += 1; continue; }
+    var marker = b[off+1];
+    if (marker===0xd8||marker===0x01||(marker>=0xd0&&marker<=0xd9)){ off += 2; continue; }
+    if (marker === 0xda) break;
+    var segLen = (b[off+2]<<8)|b[off+3];
+    if (segLen < 2) break;
+    if (marker===0xc0||marker===0xc1||marker===0xc2)
+      return { width:(b[off+7]<<8)|b[off+8], height:(b[off+5]<<8)|b[off+6] };
+    off += 2 + segLen;
+  }
+  return null;
+}
+function webpDims(b){
+  if (b.length < 30) return null;
+  var fourCc = String.fromCharCode(b[12],b[13],b[14],b[15]);
+  function le24(o){ return b[o]|(b[o+1]<<8)|(b[o+2]<<16); }
+  function le16(o){ return b[o]|(b[o+1]<<8); }
+  if (fourCc === "VP8X") return { width:le24(24)+1, height:le24(27)+1 };
+  if (fourCc === "VP8 "){
+    if (b[23]!==0x9d||b[24]!==0x01||b[25]!==0x2a) return null;
+    return { width:le16(26)&0x3fff, height:le16(28)&0x3fff };
+  }
+  if (fourCc === "VP8L"){
+    if (b[20] !== 0x2f) return null;
+    var v = b[21]|(b[22]<<8)|(b[23]<<16)|(b[24]<<24);
+    return { width:(v&0x3fff)+1, height:((v>>>14)&0x3fff)+1 };
+  }
+  return null;
+}
+function detectImage(b){
+  if (b.length>=3 && b[0]===0xff && b[1]===0xd8 && b[2]===0xff){
+    var d1 = jpegDims(b); return { mimeType:"image/jpeg", width:d1?d1.width:null, height:d1?d1.height:null };
+  }
+  if (b.length>=8 && b[0]===0x89 && b[1]===0x50 && b[2]===0x4e && b[3]===0x47 &&
+      b[4]===0x0d && b[5]===0x0a && b[6]===0x1a && b[7]===0x0a){
+    var d2 = pngDims(b); return { mimeType:"image/png", width:d2?d2.width:null, height:d2?d2.height:null };
+  }
+  if (b.length>=12 && b[0]===0x52 && b[1]===0x49 && b[2]===0x46 && b[3]===0x46 &&
+      b[8]===0x57 && b[9]===0x45 && b[10]===0x42 && b[11]===0x50){
+    var d3 = webpDims(b); return { mimeType:"image/webp", width:d3?d3.width:null, height:d3?d3.height:null };
+  }
+  return null;
+}
+function looksLikeMarkup(b){
+  var i = 0;
+  if (b.length>=3 && b[0]===0xef && b[1]===0xbb && b[2]===0xbf) i = 3;
+  while (i < b.length && i < 64){
+    var c = b[i];
+    if (c===0x20||c===0x09||c===0x0a||c===0x0d){ i++; continue; }
+    break;
+  }
+  return b[i] === 0x3c;
+}
+function checkPicture(image){
+  /* returns decoded byte length; throws with a plain explanation */
+  if (!isObj(image)) throw new Error("A picture in the file is the wrong shape.");
+  strictKeys(image,["mimeType","dataBase64"],"a picture");
+  if (["image/jpeg","image/png","image/webp"].indexOf(image.mimeType) < 0)
+    throw new Error("A picture in the file claims a type Showfolio doesn't allow (only JPEG, PNG or WebP).");
+  var data = image.dataBase64;
+  if (typeof data !== "string" || data.length < 1 || data.length > 4500000)
+    throw new Error("A picture in the file is missing or too large.");
+  if (data.length % 4 === 1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+    throw new Error("A picture in the file is not stored in a readable form.");
+  var bytes;
+  try{
+    var binary = atob(data);
+    bytes = new Uint8Array(binary.length);
+    for (var i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+  }catch(e){ throw new Error("A picture in the file could not be read."); }
+  if (bytes.length === 0) throw new Error("A picture in the file is empty.");
+  if (bytes.length > 3000000) throw new Error("A picture in the file is too large (over 3 MB).");
+  var detected = detectImage(bytes);
+  if (!detected)
+    throw new Error(looksLikeMarkup(bytes)
+      ? "A picture in the file is an SVG or text file, not a photo — those aren't allowed in a shared binder."
+      : "A picture in the file isn't a JPEG, PNG, or WebP picture.");
+  if (detected.mimeType !== image.mimeType)
+    throw new Error("A picture in the file says it is one kind of picture but its contents are another — the file can't be trusted.");
+  if (detected.width === null || detected.height === null)
+    throw new Error("A picture in the file has a damaged header.");
+  if (detected.width < 1 || detected.height < 1 ||
+      detected.width > MAX_IMAGE_DIMENSION || detected.height > MAX_IMAGE_DIMENSION ||
+      detected.width * detected.height > MAX_IMAGE_PIXELS)
+    throw new Error("A picture in the file is unreasonably large (" + detected.width + "×" + detected.height + ") — pictures that big aren't allowed in a shared binder.");
+  return bytes.length;
+}
+function validateCard(raw){
+  if (!isObj(raw)) throw new Error("A card in the file is the wrong shape.");
+  strictKeys(raw,["cardId","name","localId","setId","setName","imageBase","rarity","category",
+    "types","hp","stage","evolvesFrom","illustrator","description","comment","variant",
+    "owned","position","span","image"],"a card");
+  var cardId = raw.cardId;
+  if (typeof cardId !== "string" || cardId.length < 1 || cardId.length > 200 ||
+      cardId.indexOf("..") >= 0 || cardId.charAt(0) === "/" || /^[A-Za-z]:/.test(cardId) ||
+      /[\\<>\s\u0000-\u001F\u007F]/.test(cardId))
+    throw new Error("A card id in the file contains characters Showfolio never uses.");
+  var types = [];
+  if (raw.types !== undefined){
+    if (!Array.isArray(raw.types) || raw.types.length > 4) throw new Error("A card's types in the file are the wrong shape.");
+    types = raw.types.map(function(t){
+      if (typeof t !== "string" || t.length > 120) throw new Error("A card's types in the file are the wrong shape.");
+      return sanitizeText(t).slice(0,40);
+    }).filter(Boolean);
+  }
+  var variant = raw.variant === undefined ? "normal" : raw.variant;
+  if (["normal","reverse","holo"].indexOf(variant) < 0) throw new Error("A card finish in the file isn't one Showfolio uses.");
+  var hp = null;
+  if (raw.hp !== undefined && raw.hp !== null){
+    if (typeof raw.hp !== "number" || !Number.isInteger(raw.hp) || raw.hp < 0 || raw.hp > 1000)
+      throw new Error("A card's HP in the file is out of range.");
+    hp = raw.hp;
+  }
+  function idField(v,max){
+    if (v === undefined) return "";
+    if (typeof v !== "string" || v.length > max+60) throw new Error("A card id field in the file is the wrong shape.");
+    return sanitizeId(v).slice(0,max);
+  }
+  var image = (raw.image === undefined || raw.image === null) ? null : raw.image;
+  return {
+    cardId:cardId,
+    name:reqName(raw.name,200,"A card name"),
+    localId:idField(raw.localId,40),
+    setId:idField(raw.setId,60),
+    setName:optText(raw.setName,200),
+    imageBase:allowedImageBase(raw.imageBase),
+    rarity:optText(raw.rarity,80),
+    category:optText(raw.category,80),
+    types:types, hp:hp,
+    stage:optText(raw.stage,80),
+    evolvesFrom:optText(raw.evolvesFrom,120),
+    illustrator:optText(raw.illustrator,120),
+    description:optLongText(raw.description,2000),
+    comment:optLongText(raw.comment,1000),
+    variant:variant,
+    owned:optBool(raw.owned,true,"A card's owned flag"),
+    position:(function(){
+      if (raw.position === undefined) throw new Error("A card in the file has no pocket position.");
+      return optInt(raw.position,0,0,1000000,"A card position");
+    })(),
+    span:optInt(raw.span,1,1,2,"A card span"),
+    image:image
+  };
+}
+function validateBinder(raw){
+  if (!isObj(raw)) throw new Error("A binder in the file is the wrong shape.");
+  strictKeys(raw,["name","pockets","coverColor","coverStyle","pageCount","greyUnownedInView",
+    "readOnly","updatedAt","coverArt","cards"],"a binder");
+  if ([4,9,12,16].indexOf(raw.pockets) < 0) throw new Error("A binder's pocket layout in the file isn't one Showfolio uses (4, 9, 12 or 16).");
+  if (typeof raw.coverColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(raw.coverColor))
+    throw new Error("A binder's cover colour in the file isn't a hex colour.");
+  if (raw.coverStyle !== "clean" && raw.coverStyle !== "art")
+    throw new Error("A binder's cover style in the file isn't one Showfolio uses.");
+  var updatedAt = null;
+  if (raw.updatedAt !== undefined && raw.updatedAt !== null){
+    if (typeof raw.updatedAt !== "string" || raw.updatedAt.length > 40 || isNaN(new Date(raw.updatedAt).getTime()))
+      throw new Error("A binder's last-changed time in the file is not a real date.");
+    updatedAt = raw.updatedAt;
+  }
+  if (!Array.isArray(raw.cards) || raw.cards.length > 5000)
+    throw new Error("A binder in the file holds too many cards (over 5,000).");
+  return {
+    name:reqName(raw.name,60,"A binder name"),
+    pockets:raw.pockets,
+    coverColor:raw.coverColor,
+    coverStyle:raw.coverStyle,
+    pageCount:optInt(raw.pageCount,1,1,1000,"A binder page count"),
+    greyUnownedInView:optBool(raw.greyUnownedInView,false,"A binder display flag"),
+    readOnly:optBool(raw.readOnly,false,"A binder view-only flag"),
+    updatedAt:updatedAt,
+    coverArt:(raw.coverArt === undefined || raw.coverArt === null) ? null : raw.coverArt,
+    cards:raw.cards.map(validateCard)
+  };
+}
+/* Validates a parsed .showfolio object whole — pictures and file-wide
+   totals included — and returns a cleaned copy. Throws Error with a
+   plain-language reason; nothing is imported when it throws. */
+function validateShowfolioFile(raw){
+  if (!isObj(raw)) throw new Error("That file isn't a Showfolio file.");
+  strictKeys(raw,["format","version","exportedAt","sourceDevice","binders"],"the file");
+  if (raw.format !== "showfolio") throw new Error("That file isn't a Showfolio file.");
+  if (raw.version !== 1) throw new Error("That Showfolio file is version " + esc(String(raw.version)) + " — this build reads version 1.");
+  if (typeof raw.exportedAt !== "string" || raw.exportedAt.length > 40 || isNaN(new Date(raw.exportedAt).getTime()))
+    throw new Error("The file's export time is not a real date.");
+  if (!Array.isArray(raw.binders) || raw.binders.length < 1 || raw.binders.length > 100)
+    throw new Error("That file holds no binders, or far too many (over 100).");
+  var file = {
+    format:"showfolio", version:1, exportedAt:raw.exportedAt,
+    sourceDevice:optText(raw.sourceDevice,60),
+    binders:raw.binders.map(validateBinder)
+  };
+  var totalCards = 0, totalImageBytes = 0;
+  file.binders.forEach(function(b){
+    totalCards += b.cards.length;
+    if (totalCards > MAX_FILE_CARDS)
+      throw new Error("This file holds more than 20,000 cards — that is far more than a binder share should carry.");
+    if (b.coverArt) totalImageBytes += checkPicture(b.coverArt);
+    b.cards.forEach(function(c){ if (c.image) totalImageBytes += checkPicture(c.image); });
+    if (totalImageBytes > MAX_FILE_IMAGE_BYTES)
+      throw new Error("The pictures in this file add up to more than 64 MB — that is far more than a binder share should carry.");
+  });
+  return file;
+}
+var ARCHIVE_MAGICS = [
+  [0x50,0x4b,0x03,0x04],[0x50,0x4b,0x05,0x06],[0x50,0x4b,0x07,0x08],
+  [0x1f,0x8b],[0x37,0x7a,0xbc,0xaf,0x27,0x1c],[0x52,0x61,0x72,0x21,0x1a,0x07],
+  [0xfd,0x37,0x7a,0x58,0x5a,0x00]
+];
+function importTextProblem(text){
+  if (text.length > MAX_IMPORT_BYTES) return "That file is too large — a Showfolio file is never bigger than 50 MB.";
+  if (text.indexOf("\u0000") >= 0) return "That file contains things no Showfolio file should — it can't be read as one.";
+  var trimmed = text.replace(/^\uFEFF/,"").replace(/^\s+/,"");
+  if (trimmed.charAt(0) !== "{") return "That file isn't a Showfolio file — a real one is plain text starting with {.";
+  return null;
+}
+
+/* ------------------------------ export ------------------------------ */
+/* Builds the exact .showfolio file object: cover art and custom art
+   embedded as base64; official card scans are not copied into the
+   file (the receiving device saves its own copies), matching the
+   full app. Internal fields (ids, shelf order) never leave. */
+function exportCardObject(c){
+  return {
+    cardId:c.cardId, name:c.name, localId:c.localId||"", setId:c.setId||"",
+    setName:c.setName||null, imageBase:c.imageBase||null, rarity:c.rarity||null,
+    category:c.category||null, types:c.types||[], hp:(c.hp==null?null:c.hp),
+    stage:c.stage||null, evolvesFrom:c.evolvesFrom||null,
+    illustrator:c.illustrator||null, description:c.description||null,
+    comment:c.comment||null, variant:c.variant||"normal",
+    owned:!!c.owned, position:c.position, span:Math.max(1,c.span||1),
+    image:c.image||null
+  };
+}
+function exportBinderObject(b, viewOnly){
+  var stats = pageStats(b);
+  return {
+    name:b.name, pockets:b.pockets, coverColor:b.coverColor,
+    coverStyle:b.coverStyle==="art"?"art":"clean",
+    pageCount:stats.effective,
+    greyUnownedInView:!!b.greyUnownedInView,
+    readOnly:!!viewOnly || !!b.readOnly,
+    updatedAt:b.updatedAt||null,
+    coverArt:b.coverArt||null,
+    cards:b.cards.slice().sort(function(a,c){ return a.position-c.position; }).map(exportCardObject)
+  };
+}
+function buildExportFile(binders, viewOnly){
+  return {
+    format:"showfolio", version:1,
+    exportedAt:new Date().toISOString(),
+    sourceDevice:settings.deviceName ? settings.deviceName.slice(0,60) : null,
+    binders:binders.map(function(b){ return exportBinderObject(b,viewOnly); })
+  };
+}
+function deliverTextFile(filename, text){
+  var file = new File([text], filename, { type:"application/json" });
+  if (navigator.canShare && navigator.share && navigator.canShare({ files:[file] })){
+    return navigator.share({ files:[file], title:filename }).then(function(){ return "shared"; })
+      .catch(function(e){
+        if (e && e.name === "AbortError") return "cancelled";
+        return downloadTextFile(filename,text);
+      });
+  }
+  return Promise.resolve(downloadTextFile(filename,text));
+}
+function downloadTextFile(filename, text){
+  var blob = new Blob([text],{ type:"application/json" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); },5000);
+  return "downloaded";
+}
+function exportLibrary(){
+  if (!state.binders.length){ showToast("There's nothing to back up yet — import or create a binder first."); return; }
+  var text = JSON.stringify(buildExportFile(state.binders,false),null,2);
+  deliverTextFile("showfolio-library.showfolio",text).then(function(how){
+    if (how !== "cancelled")
+      showToast("Whole-library backup " + how + " — " + state.binders.length + (state.binders.length===1?" binder":" binders") + " inside. Keep it somewhere safe, like your Drive folder.");
+  });
+}
+function exportBinder(binder, viewOnly){
+  var text = JSON.stringify(buildExportFile([binder],viewOnly),null,2);
+  deliverTextFile(slugify(binder.name)+".showfolio",text).then(function(how){
+    if (how !== "cancelled")
+      showToast("Binder file " + how + (viewOnly ? " as view-only." : "."));
+  });
+}
+
+/* ------------------------------ import apply ------------------------------ */
+function binderFromExport(data, finalName, sourceDevice){
+  var now = new Date().toISOString();
+  return {
+    id:uid(), name:finalName, pockets:data.pockets,
+    pageCount:data.pageCount, coverColor:data.coverColor, coverStyle:data.coverStyle,
+    greyUnownedInView:data.greyUnownedInView, readOnly:data.readOnly,
+    updatedAt:data.updatedAt || now, sourceDevice:sourceDevice||null,
+    coverArt:data.coverArt||null,
+    cards:data.cards.map(function(c){
+      return {
+        uid:uid(), cardId:c.cardId, name:c.name, localId:c.localId, setId:c.setId,
+        setName:c.setName, imageBase:c.imageBase, rarity:c.rarity, category:c.category,
+        types:c.types, hp:c.hp, stage:c.stage, evolvesFrom:c.evolvesFrom,
+        illustrator:c.illustrator, description:c.description, comment:c.comment,
+        variant:c.variant, owned:c.owned, position:c.position, span:c.span,
+        image:c.image||null, isArt:!!c.image
+      };
+    })
+  };
+}
+/* decisions: array of "add"|"keepBoth"|"replace"|"skip" per file binder.
+   Nothing is overwritten without an explicit "replace". */
+function applyImport(file, decisions){
+  var results = [];
+  file.binders.forEach(function(data,index){
+    var action = decisions[index] || "add";
+    if (action === "skip"){
+      results.push({ name:data.name, finalName:null, cardCount:data.cards.length, action:"skipped" });
+      return;
+    }
+    var clashIdx = state.binders.findIndex(function(b){ return b.name === data.name; });
+    var finalName = data.name, done = "added";
+    if (clashIdx >= 0 && action === "replace"){
+      state.binders.splice(clashIdx,1);
+      done = "replaced";
+    } else if (clashIdx >= 0){
+      var taken = new Set(state.binders.map(function(b){ return b.name; }));
+      var n = 2; finalName = data.name + " (" + n + ")";
+      while (taken.has(finalName)){ n++; finalName = data.name + " (" + n + ")"; }
+      done = "kept-both";
+    }
+    state.binders.push(binderFromExport(data,finalName,file.sourceDevice));
+    results.push({ name:data.name, finalName:finalName, cardCount:data.cards.length, action:done });
+  });
+  return results;
+}
+function handleImportFile(file){
+  if (file.size > MAX_IMPORT_BYTES){
+    showToast("That file is too large — a Showfolio file is never bigger than 50 MB.");
+    return;
+  }
+  file.slice(0,8).arrayBuffer().then(function(buf){
+    var head = new Uint8Array(buf);
+    var isArchive = ARCHIVE_MAGICS.some(function(magic){
+      return magic.length <= head.length && magic.every(function(b,i){ return head[i]===b; });
+    });
+    if (isArchive){
+      showToast("That file is actually a compressed archive (like a zip), not a Showfolio file — pick the .showfolio file itself.");
+      return null;
+    }
+    return file.text();
+  }).then(function(text){
+    if (text == null) return;
+    var problem = importTextProblem(text);
+    if (problem){ showToast(problem); return; }
+    var parsed;
+    try{ parsed = JSON.parse(text); }
+    catch(e){ showToast("That file couldn't be read — pick a .showfolio file exported from Showfolio."); return; }
+    var validated;
+    try{ validated = validateShowfolioFile(parsed); }
+    catch(e){ showToast("That file couldn't be imported. " + e.message); return; }
+    var decisions = validated.binders.map(function(b){
+      return state.binders.some(function(x){ return x.name === b.name; }) ? "keepBoth" : "add";
+    });
+    state.importPreview = { file:validated, label:file.name, decisions:decisions };
+    state.sheet = { kind:"import" };
+    render();
+  }).catch(function(){
+    showToast("That file couldn't be read — pick a .showfolio file exported from Showfolio.");
+  });
+}
+
+/* ------------------------- card image sources ------------------------- */
+function ptcgImageUrls(setId, localId, size){
+  if (!setId || !localId) return [];
+  var pset = setId.replace(/\.(\d)/g,"pt$1").replace(/([a-z])0+(\d)/gi,"$1$2");
+  var suffix = size === "high" ? "_hires" : "";
+  var numbers = [];
+  if (/^\d+$/.test(localId)){
+    var unpadded = String(parseInt(localId,10));
+    if (unpadded !== localId) numbers.push(unpadded);
+  }
+  numbers.push(localId);
+  return Array.from(new Set(numbers)).map(function(n){
+    return "https://images.pokemontcg.io/" + encodeURIComponent(pset) + "/" + encodeURIComponent(n) + suffix + ".png";
+  });
+}
+function cardImageSources(card, size){
+  var list = [];
+  if (card.imageBase && card.imageBase.indexOf("https://assets.tcgdex.net/") === 0)
+    list.push(card.imageBase + "/" + size + ".png");
+  return list.concat(ptcgImageUrls(card.setId||"", card.localId||"", size));
+}
+function dataUrl(image){ return "data:" + image.mimeType + ";base64," + image.dataBase64; }
+
+/* ------------------------- offline scan cache ------------------------- */
+/* Saved scan copies live in IndexedDB keyed by card id, so pockets
+   keep showing their scans with no connection. Cover art and custom
+   art already travel inside the library itself. */
+function refreshScanKeys(){
+  return idbKeys("scans").then(function(keys){
+    state.scanKeys = new Set(keys.map(String));
+  }).catch(function(){ state.scanKeys = new Set(); });
+}
+function hydrateScans(root){
+  if (!root) return;
+  root.querySelectorAll("img[data-scan]").forEach(function(img){
+    var cardId = img.getAttribute("data-scan");
+    if (!cardId || !state.scanKeys.has(cardId)) return;
+    if (state.scanUrls[cardId]){ img.src = state.scanUrls[cardId]; return; }
+    idbGet("scans",cardId).then(function(rec){
+      if (rec && rec.blob){
+        state.scanUrls[cardId] = URL.createObjectURL(rec.blob);
+        document.querySelectorAll('img[data-scan="' + CSS.escape(cardId) + '"]').forEach(function(el){
+          el.src = state.scanUrls[cardId];
+        });
+      }
+    }).catch(function(){});
+  });
+}
+function cacheScan(card){
+  if (!card || card.isArt || !card.cardId || state.scanKeys.has(card.cardId))
+    return Promise.resolve(false);
+  var sources = cardImageSources(card,"low");
+  var tryNext = function(i){
+    if (i >= sources.length) return Promise.resolve(false);
+    return fetch(sources[i]).then(function(res){
+      if (!res.ok) throw new Error("scan " + res.status);
+      return res.blob();
+    }).then(function(blob){
+      if (!blob || blob.size === 0) throw new Error("empty scan");
+      /* the fallback CDN serves a 640x892 card back for missing cards */
+      return createImageBitmap(blob).then(function(bmp){
+        var isBack = sources[i].indexOf("https://images.pokemontcg.io/") === 0 &&
+          bmp.width === 640 && bmp.height === 892;
+        if (bmp.close) bmp.close();
+        if (isBack) throw new Error("card back placeholder");
+        return blob;
+      }).catch(function(err){
+        if (err && err.message === "card back placeholder") throw err;
+        return blob; /* undecodable here still may render in an <img> */
+      });
+    }).then(function(blob){
+      return idbPut("scans",card.cardId,{ blob:blob, bytes:blob.size, savedAt:new Date().toISOString() })
+        .then(function(){ state.scanKeys.add(card.cardId); return true; });
+    }).catch(function(){ return tryNext(i+1); });
+  };
+  return tryNext(0);
+}
+function downloadScans(binders, label){
+  var wanted = new Map();
+  binders.forEach(function(b){
+    b.cards.forEach(function(c){
+      if (!c.isArt && c.cardId && (c.imageBase || (c.setId && c.localId)) && !state.scanKeys.has(c.cardId))
+        wanted.set(c.cardId,c);
+    });
+  });
+  var list = Array.from(wanted.values());
+  if (!list.length){
+    showToast("Every card scan in " + label + " is already saved on this device.");
+    return;
+  }
+  if (!state.online){
+    showToast("You're offline — card scans can only be saved while you have a connection.");
+    return;
+  }
+  state.scanJob = { done:0, total:list.length, saved:0, label:label };
+  render();
+  var idx = 0;
+  function worker(){
+    if (idx >= list.length) return Promise.resolve();
+    var card = list[idx++];
+    return cacheScan(card).then(function(ok){
+      state.scanJob.done++;
+      if (ok) state.scanJob.saved++;
+      renderScanJob();
+      return worker();
+    });
+  }
+  var workers = [];
+  for (var i=0;i<6;i++) workers.push(worker());
+  Promise.all(workers).then(function(){
+    var job = state.scanJob; state.scanJob = null;
+    showToast("Saved " + job.saved + " of " + job.total + " card scans on this device" +
+      (job.saved < job.total ? " — the rest have no scan in the database yet, or couldn't load. Their names still show offline." : ". They'll show with no connection."));
+    render();
+  });
+}
+function renderScanJob(){
+  var bar = document.getElementById("scan-job-bar");
+  var text = document.getElementById("scan-job-text");
+  if (!state.scanJob) return;
+  var pct = state.scanJob.total ? Math.round(state.scanJob.done/state.scanJob.total*100) : 100;
+  if (bar) bar.style.width = pct + "%";
+  if (text) text.textContent = "Saving card scans for offline: " + state.scanJob.done + " of " + state.scanJob.total + "…";
+}
+
+/* =====================================================================
+   Card search — straight to TCGdex from the phone, same behaviour as
+   the full app: finish words and "promo" in the query become filters,
+   each card splits into one entry per finish it exists in, and promo
+   searches gather each promo set directly so every page is reachable
+   (the old page-2 dead end stays fixed).
+   ===================================================================== */
+function parseSearchQuery(raw){
+  var finishes = [], promo = false, nameWords = [];
+  String(raw||"").split(/\s+/).filter(Boolean).forEach(function(word){
+    var key = word.toLowerCase().replace(/[^a-z]/g,"");
+    if (key==="reverse"||key==="holo"||key==="normal"){
+      if (finishes.indexOf(key) < 0) finishes.push(key);
+    } else if (key==="promo"||key==="promos") promo = true;
+    else nameWords.push(word);
+  });
+  return { name:nameWords.join(" "), finishes:finishes, promo:promo };
+}
+function setIdOf(cardId, localId){
+  if (localId && cardId.slice(-(localId.length+1)) === "-" + localId)
+    return cardId.slice(0, cardId.length - localId.length - 1);
+  var idx = cardId.lastIndexOf("-");
+  return idx > 0 ? cardId.slice(0,idx) : "";
+}
+function tcgdexFetch(path){
+  return fetch(TCGDEX + path, { headers:{ Accept:"application/json" } }).then(function(res){
+    if (!res.ok) throw new Error("The card database answered " + res.status + ".");
+    return res.json();
+  });
+}
+var promoSetIdsCache = null;
+function getPromoSetIds(){
+  if (promoSetIdsCache) return Promise.resolve(promoSetIdsCache);
+  return tcgdexFetch("/sets").then(function(data){
+    var ids = new Set();
+    (Array.isArray(data)?data:[]).forEach(function(s){
+      if (s && typeof s.id==="string" && typeof s.name==="string" && /promo/i.test(s.name)) ids.add(s.id);
+    });
+    if (ids.size){ promoSetIdsCache = ids; return ids; }
+    return new Set(PROMO_SET_IDS_FALLBACK);
+  }).catch(function(){ return new Set(PROMO_SET_IDS_FALLBACK); });
+}
+var variantsCache = {};
+function fetchVariantFlags(cardId){
+  if (cardId in variantsCache) return Promise.resolve(variantsCache[cardId]);
+  return tcgdexFetch("/cards/" + encodeURIComponent(cardId)).then(function(data){
+    var flags = null;
+    if (data && typeof data === "object" && data.variants && typeof data.variants === "object"){
+      flags = { normal:data.variants.normal===true, reverse:data.variants.reverse===true, holo:data.variants.holo===true };
+    }
+    if (flags) variantsCache[cardId] = flags;
+    return flags;
+  }).catch(function(){ return null; });
+}
+function expandBriefs(briefs){
+  var out = new Array(briefs.length);
+  var idx = 0;
+  function worker(){
+    if (idx >= briefs.length) return Promise.resolve();
+    var i = idx++, b = briefs[i];
+    return fetchVariantFlags(b.cardId).then(function(flags){
+      var variants = [];
+      if (!flags) variants.push("normal");
+      else{
+        if (flags.normal) variants.push("normal");
+        if (flags.reverse) variants.push("reverse");
+        if (flags.holo) variants.push("holo");
+        if (!variants.length) variants.push("normal");
+      }
+      out[i] = variants.map(function(v){
+        return { cardId:b.cardId, name:b.name, localId:b.localId, imageBase:b.imageBase, variant:v };
+      });
+      return worker();
+    });
+  }
+  var workers = [];
+  for (var i=0;i<8;i++) workers.push(worker());
+  return Promise.all(workers).then(function(){ return out.flat(); });
+}
+function toBrief(c){
+  if (!c || typeof c.id !== "string" || typeof c.name !== "string") return null;
+  return {
+    cardId:c.id, name:c.name,
+    localId:typeof c.localId === "string" ? c.localId : "",
+    imageBase:typeof c.image === "string" ? c.image : null,
+    variant:"normal"
+  };
+}
+/* opts: {query, page, searchBy} -> {cards, hasMore, parsed} */
+function searchCards(opts){
+  var parsed = parseSearchQuery(opts.query);
+  var nameParam = opts.searchBy === "artist" ? "" : parsed.name;
+  var illustratorParam = opts.searchBy === "artist" ? parsed.name : "";
+  var finishFilter = parsed.finishes.length ? new Set(parsed.finishes) : null;
+  var pageSize = 24;
+  function fetchPage(page, itemsPerPage, setId){
+    var params = new URLSearchParams();
+    if (nameParam) params.set("name",nameParam);
+    if (illustratorParam) params.set("illustrator",illustratorParam);
+    if (setId) params.set("set",setId);
+    params.set("pagination:itemsPerPage",String(itemsPerPage||pageSize));
+    params.set("pagination:page",String(page));
+    return tcgdexFetch("/cards?" + params.toString()).then(function(data){
+      return (Array.isArray(data)?data:[]).map(toBrief).filter(Boolean);
+    });
+  }
+  var parsedEcho = { name:nameParam, illustrator:illustratorParam, finishes:parsed.finishes, promo:parsed.promo };
+  if (!parsed.promo && !finishFilter){
+    return fetchPage(opts.page).then(function(raw){
+      return expandBriefs(raw).then(function(cards){
+        return { cards:cards, hasMore:raw.length === pageSize, parsed:parsedEcho };
+      });
+    });
+  }
+  var want = opts.page * pageSize;
+  var matched = [];
+  function absorb(raw, promoIds){
+    var kept = promoIds
+      ? raw.filter(function(b){ return promoIds.has(setIdOf(b.cardId,b.localId)); })
+      : raw;
+    if (finishFilter){
+      return expandBriefs(kept).then(function(expanded){
+        expanded.forEach(function(e){ if (finishFilter.has(e.variant)) matched.push(e); });
+      });
+    }
+    kept.forEach(function(b){ matched.push(b); });
+    return Promise.resolve();
+  }
+  function finish(){
+    var start = (opts.page-1)*pageSize;
+    var slice = matched.slice(start,start+pageSize);
+    var hasMore = matched.length > want;
+    if (finishFilter) return { cards:slice, hasMore:hasMore, parsed:parsedEcho };
+    return expandBriefs(slice).then(function(cards){
+      return { cards:cards, hasMore:hasMore, parsed:parsedEcho };
+    });
+  }
+  if (parsed.promo){
+    return getPromoSetIds().then(function(promoIds){
+      var targetSetIds = Array.from(promoIds);
+      var upstreamPageSize = 250;
+      return Promise.all(targetSetIds.map(function(setId){
+        var briefs = [];
+        function nextPage(p){
+          return fetchPage(p,upstreamPageSize,setId).then(function(raw){
+            briefs = briefs.concat(raw);
+            if (raw.length < upstreamPageSize) return briefs;
+            return nextPage(p+1);
+          });
+        }
+        return nextPage(1);
+      })).then(function(perSet){
+        var seen = new Set();
+        var all = perSet.flat().filter(function(b){
+          if (seen.has(b.cardId)) return false;
+          seen.add(b.cardId); return true;
+        });
+        var chain = Promise.resolve();
+        for (var i=0;i<all.length;i+=pageSize){
+          (function(chunk){
+            chain = chain.then(function(){
+              if (matched.length > want) return;
+              return absorb(chunk,promoIds);
+            });
+          })(all.slice(i,i+pageSize));
+        }
+        return chain.then(finish);
+      });
+    });
+  }
+  /* finish-filtered, non-promo: walk upstream pages (capped) */
+  var chain2 = Promise.resolve(), stopped = false;
+  for (var p=1;p<=20;p++){
+    (function(page){
+      chain2 = chain2.then(function(){
+        if (stopped || matched.length > want) return;
+        return fetchPage(page).then(function(raw){
+          if (!raw.length){ stopped = true; return; }
+          return absorb(raw,null).then(function(){
+            if (raw.length < pageSize) stopped = true;
+          });
+        });
+      });
+    })(p);
+  }
+  return chain2.then(finish);
+}
+function fetchCardFacts(cardId){
+  return tcgdexFetch("/cards/" + encodeURIComponent(cardId)).then(function(c){
+    if (!c || typeof c !== "object") return null;
+    var set = (c.set && typeof c.set === "object") ? c.set : {};
+    function str(v){ return (typeof v === "string" && v.length) ? v : null; }
+    return {
+      cardId:typeof c.id === "string" ? c.id : cardId,
+      name:typeof c.name === "string" ? c.name : "Unknown card",
+      localId:typeof c.localId === "string" ? c.localId : "",
+      setId:typeof set.id === "string" ? set.id : "",
+      setName:typeof set.name === "string" ? set.name : "",
+      imageBase:str(c.image), rarity:str(c.rarity), category:str(c.category),
+      types:Array.isArray(c.types) ? c.types.filter(function(t){ return typeof t==="string"; }) : [],
+      hp:typeof c.hp === "number" ? c.hp : null,
+      stage:str(c.stage), evolvesFrom:str(c.evolvesFrom),
+      illustrator:str(c.illustrator), description:str(c.description)
+    };
+  }).catch(function(){ return null; });
+}
+
+/* =====================================================================
+   Rendering. Plain DOM built from escaped strings; one delegated
+   click handler routes every [data-action].
+   ===================================================================== */
+function coverHtml(binder, asButton){
+  var counts = binderCounts(binder);
+  var stats = pageStats(binder);
+  var art = (binder.coverStyle === "art" && binder.coverArt)
+    ? '<img class="art" src="' + dataUrl(binder.coverArt) + '" alt="" />' : "";
+  var inner = art +
+    (binder.readOnly ? '<span class="view-only-tag">View-only</span>' : "") +
+    '<span class="cover-name">' + esc(binder.name) + '</span>' +
+    '<span class="cover-meta">' + binder.pockets + '-pocket · ' + stats.effective +
+      (stats.effective===1?" page":" pages") + '<br>' + counts.owned + ' of ' + counts.total + ' owned</span>';
+  var style = 'background:' + esc(binder.coverColor);
+  if (asButton)
+    return '<button type="button" class="cover" style="' + style + '" data-action="open-binder" data-id="' + binder.id +
+      '" aria-label="Open binder ' + esc(binder.name) + '">' + inner + '</button>';
+  return '<div class="cover" style="' + style + '">' + inner + '</div>';
+}
+function headerHtml(){
+  var totalCards = state.binders.reduce(function(n,b){ return n + b.cards.length; },0);
+  return '<header class="top">' +
+    '<button type="button" class="logo-btn" data-action="toggle-menu" aria-label="Open the Showfolio menu" aria-expanded="' + state.menuOpen + '">' +
+      '<img src="assets/showfolio-logo-final.webp" alt="Showfolio" /></button>' +
+    '<div class="top-title"><h1 class="font-display">Showfolio</h1>' +
+      '<p>Standalone core · ' + state.binders.length + (state.binders.length===1?" binder":" binders") +
+      ' · ' + totalCards + (totalCards===1?" card":" cards") + ' · <span id="save-state"></span></p></div>' +
+    '<span class="pill' + (state.online?"":" off") + '" role="status" aria-label="' + (state.online?"Online":"Offline — your library still works") + '" title="' + (state.online?"Connected":"No connection — your library still works") + '">' +
+      '<span class="dot"></span><span class="pill-label">' + (state.online?"Online":"Offline") + '</span></span>' +
+    '<div class="mode-toggle" role="group" aria-label="View or edit">' +
+      '<button type="button" data-action="set-mode" data-mode="view" aria-pressed="' + (state.mode==="view") + '">View</button>' +
+      '<button type="button" data-action="set-mode" data-mode="edit" aria-pressed="' + (state.mode==="edit") + '">Edit</button>' +
+    '</div>' +
+    '<button type="button" class="icon-btn" data-action="open-settings" aria-label="Settings">⚙</button>' +
+  '</header>';
+}
+function menuHtml(){
+  if (!state.menuOpen) return "";
+  function item(action,label,sub,extra){
+    return '<button type="button" class="menu-item" data-action="' + action + '"' + (extra||"") + '><span>' +
+      label + (sub ? '<span class="sub">' + sub + '</span>' : "") + '</span></button>';
+  }
+  return '<div class="menu-drawer" data-action="close-menu-backdrop"><nav class="menu-panel" aria-label="Showfolio menu">' +
+    '<div class="menu-logo"><img src="assets/showfolio-logo-final.webp" alt="" />' +
+      '<div><strong class="font-display">Showfolio</strong><div class="small muted">Standalone core</div></div></div>' +
+    item("menu-shelf-view","View shelf","Look through your binders") +
+    item("menu-shelf-edit","Edit shelf","Create, rename and organise") +
+    item("new-binder","New binder","") +
+    item("import","Import a .showfolio file","One binder, or a whole-library backup") +
+    item("export-library","Back up whole library","One .showfolio file with every binder") +
+    item("download-all-scans","Save card scans for offline","Downloads scans onto this device") +
+    item("open-settings","Settings","Theme, sizes, this device") +
+    item("open-help","Offline test &amp; help","How to prove it works with no connection") +
+    '<div style="flex:1"></div>' +
+    '<p class="small muted">Your library lives on this device. Nothing here needs an account or a server.</p>' +
+  '</nav></div>';
+}
+function scanJobHtml(){
+  if (!state.scanJob) return "";
+  return '<div class="panel" style="margin-bottom:1rem" role="status">' +
+    '<strong id="scan-job-text">Saving card scans for offline…</strong>' +
+    '<div class="progress-line"><i id="scan-job-bar"></i></div>' +
+    '<span class="small muted">Keep the app open while scans download. Saved scans show in pockets with no connection.</span></div>';
+}
+function emptyShelfHtml(){
+  return '<section class="panel empty-hero">' +
+    '<img class="logo" src="assets/showfolio-logo-final.webp" alt="Showfolio logo" />' +
+    '<h2 class="section font-display" style="margin-top:1rem">Your shelf is empty — on this device</h2>' +
+    '<p class="muted" style="max-width:560px;margin:.5rem auto">This is the standalone core: binders, cards and settings are saved on this phone itself, ' +
+    'so the shelf reopens with no connection. Start by importing the whole-library backup you saved, or create a binder and search the card database while you\'re online.</p>' +
+    '<div class="hero-actions">' +
+      '<button type="button" class="btn primary" data-action="import">Import my backup</button>' +
+      '<button type="button" class="btn" data-action="new-binder">Create a binder</button>' +
+      '<button type="button" class="btn ghost" data-action="open-help">Offline test steps</button>' +
+    '</div>' +
+    '<ol class="steps">' +
+      '<li><strong>Import</strong> your <em>showfolio-library.showfolio</em> backup (or a single shared binder). You\'ll preview what\'s inside before anything is written.</li>' +
+      '<li><strong>Save card scans</strong> while online (menu → “Save card scans for offline”) so pockets show pictures offline. Cover art and custom art are already inside the backup.</li>' +
+      '<li><strong>Turn on aeroplane mode</strong>, close the app, reopen it — your binders, pages and saved scans should all be here. Card search is the only part that needs a connection.</li>' +
+      '<li><strong>Export a backup</strong> any time (menu → “Back up whole library”) and keep the file in Drive or Files. That file is your safety net if this device is lost or its browser storage is cleared.</li>' +
+    '</ol></section>';
+}
+function shelfHtml(){
+  var head = '<div class="toolbar"><div><h2 class="section font-display">' +
+    (state.mode==="view" ? "Your shelf" : "Edit your shelf") + '</h2>' +
+    '<div class="small muted">' + (state.mode==="view"
+      ? "Tap a binder to look through it."
+      : "Rename, recolour, export or delete binders. Tap one to edit its pages.") + '</div></div>' +
+    '<div class="spacer"></div>' +
+    '<button type="button" class="btn" data-action="import">Import</button>' +
+    '<button type="button" class="btn primary" data-action="new-binder">New binder</button></div>';
+  if (!state.binders.length) return head + emptyShelfHtml();
+  if (state.mode === "view"){
+    var cells = state.binders.map(function(b){
+      var counts = binderCounts(b);
+      var pct = counts.total ? Math.round(counts.owned/counts.total*100) : 0;
+      return '<div class="shelf-cell">' + coverHtml(b,true) + '<div class="shelf-plank"></div>' +
+        '<div class="shelf-caption"><strong>' + esc(b.name) + '</strong><br>' +
+        counts.owned + ' owned · ' + counts.needed + ' still needed' +
+        (b.readOnly ? ' · view-only' : '') +
+        '<div class="progress" aria-hidden="true"><i style="width:' + pct + '%"></i></div></div></div>';
+    }).join("");
+    return head + '<div class="shelf-grid">' + cells + '</div>';
+  }
+  var rows = state.binders.map(function(b,i){
+    var counts = binderCounts(b);
+    var stats = pageStats(b);
+    return '<div class="binder-row">' +
+      '<div class="mini-cover" style="background:' + esc(b.coverColor) + '">' +
+        ((b.coverStyle==="art" && b.coverArt) ? '<img src="' + dataUrl(b.coverArt) + '" alt="" />' : "") + '</div>' +
+      '<div class="grow"><h3 class="font-display">' + esc(b.name) + (b.readOnly?' <span class="pill">View-only</span>':"") + '</h3>' +
+      '<div class="small muted">' + b.pockets + '-pocket · ' + stats.effective + (stats.effective===1?" page":" pages") +
+        ' · ' + counts.total + (counts.total===1?" card":" cards") + ' (' + counts.owned + ' owned, ' + counts.needed + ' needed)' +
+        ' · changed ' + esc(formatWhen(b.updatedAt)) + '</div>' +
+      '<div class="row-actions">' +
+        '<button type="button" class="btn small-btn primary" data-action="open-binder" data-id="' + b.id + '">Open</button>' +
+        (b.readOnly ? "" : '<button type="button" class="btn small-btn" data-action="edit-binder" data-id="' + b.id + '">Rename / cover</button>') +
+        '<button type="button" class="btn small-btn" data-action="export-binder" data-id="' + b.id + '">Export</button>' +
+        '<button type="button" class="btn small-btn" data-action="move-binder" data-id="' + b.id + '" data-dir="-1"' + (i===0?" disabled":"") + ' aria-label="Move ' + esc(b.name) + ' earlier on the shelf">← Shelf</button>' +
+        '<button type="button" class="btn small-btn" data-action="move-binder" data-id="' + b.id + '" data-dir="1"' + (i===state.binders.length-1?" disabled":"") + ' aria-label="Move ' + esc(b.name) + ' later on the shelf">Shelf →</button>' +
+        '<button type="button" class="btn small-btn danger-btn" data-action="delete-binder" data-id="' + b.id + '">Delete</button>' +
+      '</div></div></div>';
+  }).join("");
+  return head + rows +
+    '<div class="toolbar"><button type="button" class="btn" data-action="export-library">Back up whole library</button>' +
+    '<button type="button" class="btn" data-action="download-all-scans">Save card scans for offline</button></div>';
+}
+
+function pocketHtml(binder, position, card, editable){
+  var label = variantLabel(card ? card.variant : null);
+  if (!card){
+    if (editable){
+      return '<button type="button" class="pocket" data-action="empty-pocket" data-pos="' + position +
+        '" aria-label="Empty pocket ' + (position+1) + ' — add a card">' +
+        '<span class="empty-plus">＋</span><span class="empty-num">Pocket ' + (position+1) + '</span></button>';
+    }
+    return '<div class="pocket" aria-label="Empty pocket ' + (position+1) + '">' +
+      '<span class="empty-num">Pocket ' + (position+1) + '</span></div>';
+  }
+  var dim = !card.owned && (editable || binder.greyUnownedInView);
+  var badges = "";
+  if (!card.isArt && label) badges += '<span class="badge ' + card.variant + '">' + esc(label) + '</span>';
+  if (!card.owned) badges += '<span class="badge needed">Still needed</span>';
+  var inner;
+  if (card.isArt && card.image){
+    inner = '<img class="card-img' + (dim?" dimmed":"") + '" src="' + dataUrl(card.image) + '" alt="' + esc(card.name) + '" loading="lazy" />';
+  } else {
+    var sources = cardImageSources(card,"low");
+    var cached = state.scanUrls[card.cardId];
+    var src = cached || sources[0] || "";
+    inner = '<span class="fallback-name">' + esc(card.name) + '</span>' +
+      '<span class="fallback-sub">' + esc([card.setName, card.localId ? "#"+card.localId : ""].filter(Boolean).join(" · ")) +
+      (sources.length ? "" : "<br>No scan yet") + '</span>' +
+      (src ? '<img class="card-img' + (dim?" dimmed":"") + '" src="' + esc(src) + '" alt="' + esc(card.name) +
+        '" loading="lazy" data-scan="' + esc(card.cardId) + '" data-sources="' + esc(JSON.stringify(sources)) +
+        '" data-src-idx="' + (cached ? -1 : 0) + '" onerror="cardImgError(this)" onload="cardImgLoad(this)" />' : "");
+  }
+  var spanStyle = (card.span||1) > 1 ? ' style="grid-column:span 2"' : "";
+  var cls = "pocket filled" + ((card.span||1)>1 ? " span2" : "");
+  var aria = esc(card.name) + (label ? ", " + label : "") + (card.owned ? ", owned" : ", still needed") +
+    ", pocket " + (position+1);
+  if (state.moveUid && editable){
+    return '<button type="button" class="' + cls + '"' + spanStyle + ' data-action="move-target" data-pos="' + position +
+      '" aria-label="' + aria + ' — occupied, pick an empty pocket">' + inner + badges + '</button>';
+  }
+  return '<button type="button" class="' + cls + '"' + spanStyle + ' data-action="card-tap" data-uid="' + card.uid +
+    '" aria-label="' + aria + '">' + inner + badges + '</button>';
+}
+/* Image fallback chain: TCGdex scan, then the fallback CDN, then the
+   name plate already sitting underneath. A saved on-device copy
+   (data-src-idx -1) never falls through to the network. */
+function cardImgError(img){
+  var idx = parseInt(img.getAttribute("data-src-idx")||"0",10);
+  if (idx < 0){ img.remove(); return; }
+  var sources = [];
+  try{ sources = JSON.parse(img.getAttribute("data-sources")||"[]"); }catch(e){}
+  if (idx + 1 < sources.length){
+    img.setAttribute("data-src-idx",String(idx+1));
+    img.src = sources[idx+1];
+  } else img.remove();
+}
+function cardImgLoad(img){
+  if (img.src.indexOf("https://images.pokemontcg.io/") === 0 &&
+      img.naturalWidth === 640 && img.naturalHeight === 892)
+    cardImgError(img); /* the fallback CDN's card-back placeholder */
+}
+function pageHtml(binder, pageNum, editable){
+  var cols = pocketCols(binder.pockets);
+  var byPos = cardsByPosition(binder);
+  var occupied = occupiedSet(binder);
+  var start = (pageNum-1) * binder.pockets;
+  var cells = "";
+  for (var i=0;i<binder.pockets;i++){
+    var pos = start + i;
+    var card = byPos[pos];
+    if (card){ cells += pocketHtml(binder,pos,card,editable); }
+    else if (occupied.has(pos)){ /* covered by a double-wide piece */ }
+    else cells += pocketHtml(binder,pos,null,editable);
+  }
+  return '<section class="page" aria-label="Page ' + pageNum + '">' +
+    '<div class="page-label"><span>Page ' + pageNum + '</span>' +
+    '<span class="small muted">' + binder.pockets + '-pocket</span></div>' +
+    '<div class="pocket-grid" style="grid-template-columns:repeat(' + cols + ',1fr)">' + cells + '</div></section>';
+}
+function insideCoverHtml(binder){
+  var counts = binderCounts(binder);
+  return '<section class="page inside-cover" style="background:' + esc(binder.coverColor) + '">' +
+    '<div class="ic-name">' + esc(binder.name) + '</div>' +
+    '<div>' + counts.owned + ' of ' + counts.total + ' owned' +
+    (counts.needed ? ' · ' + counts.needed + ' still needed' : "") + '</div>' +
+    (binder.readOnly ? '<div class="pill">View-only</div>' : "") +
+    '<div class="small" style="opacity:.85">First page is on the right →</div></section>';
+}
+function binderScreenHtml(){
+  var binder = binderById(state.openBinderId);
+  if (!binder){ state.screen = "shelf"; return shelfHtml(); }
+  var stats = pageStats(binder);
+  var editable = state.mode === "edit" && !binder.readOnly;
+  var counts = binderCounts(binder);
+  var head = '<div class="binder-head">' +
+    '<button type="button" class="btn" data-action="back-shelf">← Shelf</button>' +
+    '<div style="flex:1;min-width:180px"><h2 class="font-display">' + esc(binder.name) + '</h2>' +
+    '<div class="small muted">' + binder.pockets + '-pocket · ' + stats.effective + (stats.effective===1?" page":" pages") +
+    ' · ' + counts.owned + ' owned · ' + counts.needed + ' still needed' +
+    (binder.readOnly ? ' · view-only (shared for looking at)' : "") + '</div></div>' +
+    (editable ? '<button type="button" class="btn primary" data-action="add-cards">Add cards</button>' : "") +
+    (state.mode==="edit" && !binder.readOnly
+      ? '<button type="button" class="btn" data-action="edit-binder" data-id="' + binder.id + '">Rename / cover</button>' : "") +
+    '<button type="button" class="btn" data-action="export-binder" data-id="' + binder.id + '">Export</button>' +
+    '<button type="button" class="btn" data-action="download-binder-scans" data-id="' + binder.id + '">Save scans offline</button>' +
+  '</div>';
+  if (binder.readOnly && state.mode === "edit")
+    head += '<p class="panel" style="margin-bottom:1rem">This binder is view-only — it was shared for looking at, so it can\'t be changed here. ' +
+      'Export it, or delete it and import an editable copy, if you need to change it.</p>';
+  if (state.moveUid && editable)
+    head += '<p class="panel" style="margin-bottom:1rem" role="status">Moving a card — tap an empty pocket to put it there. ' +
+      '<button type="button" class="btn small-btn" data-action="cancel-move">Cancel move</button></p>';
+
+  var wide = window.innerWidth >= 820;
+  var body = "", nav = "";
+  if (state.mode === "view" && wide){
+    /* Two-page spread, first page always on the right:
+       spread 0 = inside cover | page 1, spread 1 = page 2 | page 3… */
+    var spreadCount = Math.floor(stats.displayed/2) + 1;
+    state.spread = clamp(state.spread,0,spreadCount-1);
+    var leftPage = state.spread === 0 ? null : state.spread*2;
+    var rightPage = state.spread*2 + 1;
+    body = '<div class="spread two">' +
+      (leftPage ? pageHtml(binder,leftPage,false) : insideCoverHtml(binder)) +
+      (rightPage <= stats.displayed ? pageHtml(binder,rightPage,false)
+        : '<section class="page inside-cover" style="background:' + esc(binder.coverColor) + '"><div class="ic-name">' + esc(binder.name) + '</div><div>End of binder</div></section>') +
+      '</div>';
+    nav = '<div class="page-nav">' +
+      '<button type="button" class="btn" data-action="spread-prev"' + (state.spread===0?" disabled":"") + '>← Previous</button>' +
+      '<span class="where">' + (state.spread===0 ? "Cover · Page 1" : "Pages " + leftPage + "–" + Math.min(rightPage,stats.displayed)) +
+      ' of ' + stats.displayed + '</span>' +
+      '<button type="button" class="btn" data-action="spread-next"' + (state.spread>=spreadCount-1?" disabled":"") + '>Next →</button></div>' +
+      '<p class="kbd-hint">Swipe or use ← → keys to turn pages. Tap a card to see it up close.</p>';
+  } else {
+    state.page = clamp(state.page,1,stats.displayed);
+    body = '<div class="spread">' + pageHtml(binder,state.page,editable) + '</div>';
+    nav = '<div class="page-nav">' +
+      '<button type="button" class="btn" data-action="page-prev"' + (state.page<=1?" disabled":"") + '>← Previous</button>' +
+      '<span class="where">Page ' + state.page + ' of ' + stats.displayed + '</span>' +
+      '<button type="button" class="btn" data-action="page-next"' + (state.page>=stats.displayed?" disabled":"") + '>Next →</button></div>';
+    if (editable){
+      nav += '<div class="toolbar" style="justify-content:center">' +
+        '<button type="button" class="btn small-btn" data-action="add-page">Add page at end</button>' +
+        '<button type="button" class="btn small-btn" data-action="insert-page">Insert page before this one</button>' +
+        '<button type="button" class="btn small-btn danger-btn" data-action="delete-page">Delete this page</button></div>' +
+        '<p class="kbd-hint">Tap an empty pocket to add a card there. Tap a card to mark it owned or still needed, change its finish, comment, move or remove it.</p>';
+    } else if (state.mode === "view"){
+      nav += '<p class="kbd-hint">Swipe or use ← → keys to turn pages. Tap a card to see it up close.</p>';
+    }
+  }
+  return head + body + nav;
+}
+
+function sheetWrap(title, inner){
+  return '<div class="overlay" data-action="close-sheet-backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+    '<div class="close-row"><h2 class="font-display">' + esc(title) + '</h2>' +
+    '<button type="button" class="icon-btn" data-action="close-sheet" aria-label="Close">✕</button></div>' +
+    inner + '</div></div>';
+}
+function binderFormHtml(sheet){
+  var b = sheet.binderId ? binderById(sheet.binderId) : null;
+  var draft = sheet.draft;
+  var swatches = COVER_PRESETS.map(function(p){
+    return '<button type="button" class="swatch" style="background:' + p[0] + '" data-action="draft-cover-color" data-color="' + p[0] +
+      '" aria-label="Cover colour ' + p[1] + '" aria-pressed="' + (draft.coverColor===p[0]) + '"></button>';
+  }).join("");
+  var pocketBtns = [4,9,12,16].map(function(n){
+    return '<button type="button" class="chip" data-action="draft-pockets" data-pockets="' + n +
+      '" aria-pressed="' + (draft.pockets===n) + '">' + n + '-pocket</button>';
+  }).join("");
+  var pocketsNote = b && draft.pockets !== b.pockets
+    ? '<p class="hint danger">Changing the pocket layout reflows pages — cards keep their pocket numbers, so they may land on different pages. Nothing is deleted.</p>' : "";
+  return sheetWrap(b ? "Binder settings" : "New binder",
+    '<form id="binder-form">' +
+    '<div class="field"><label for="bf-name">Binder name</label>' +
+      '<input id="bf-name" maxlength="60" value="' + esc(draft.name) + '" placeholder="e.g. Pitch Black" autocomplete="off" /></div>' +
+    '<div class="field"><label>Pocket layout</label><div class="seg">' + pocketBtns + '</div>' + pocketsNote + '</div>' +
+    '<div class="field"><label>Cover colour</label><div class="swatches">' + swatches +
+      '<input type="color" id="bf-color" value="' + esc(draft.coverColor) + '" aria-label="Custom cover colour" /></div></div>' +
+    '<div class="field"><label>Cover style</label><div class="seg">' +
+      '<button type="button" class="chip" data-action="draft-cover-style" data-style="clean" aria-pressed="' + (draft.coverStyle==="clean") + '">Clean colour</button>' +
+      '<button type="button" class="chip" data-action="draft-cover-style" data-style="art" aria-pressed="' + (draft.coverStyle==="art") + '">Cover art picture</button></div>' +
+      (draft.coverArt
+        ? '<p class="hint">Cover art is set. <button type="button" class="btn small-btn" data-action="draft-cover-art-pick">Replace picture</button> ' +
+          '<button type="button" class="btn small-btn danger-btn" data-action="draft-cover-art-clear">Remove picture</button></p>'
+        : '<p class="hint">No cover art yet. <button type="button" class="btn small-btn" data-action="draft-cover-art-pick">Choose a picture</button> ' +
+          'JPEG, PNG or WebP, up to 3 MB. It travels inside .showfolio exports.</p>') + '</div>' +
+    '<div class="field"><label class="checkline"><input type="checkbox" id="bf-grey"' + (draft.greyUnownedInView?" checked":"") + ' />' +
+      '<span>Grey out still-needed cards in View</span></label>' +
+      '<p class="hint">Off keeps View full-colour; still-needed cards always carry a “Still needed” tag.</p></div>' +
+    '<div class="toolbar"><button type="submit" class="btn primary">' + (b ? "Save binder" : "Create binder") + '</button>' +
+      '<button type="button" class="btn" data-action="close-sheet">Cancel</button></div>' +
+    '</form>');
+}
+function cardSheetHtml(sheet){
+  var binder = binderById(sheet.binderId);
+  if (!binder) return "";
+  var card = binder.cards.find(function(c){ return c.uid === sheet.uid; });
+  if (!card) return "";
+  var editable = state.mode === "edit" && !binder.readOnly;
+  var label = variantLabel(card.variant);
+  var pageNum = Math.floor(card.position / binder.pockets) + 1;
+  var imgHtml;
+  if (card.isArt && card.image){
+    imgHtml = '<img class="card-detail-img" src="' + dataUrl(card.image) + '" alt="' + esc(card.name) + '" />';
+  } else {
+    var sources = cardImageSources(card,"high");
+    var cached = state.scanUrls[card.cardId];
+    var src = sources[0] || cached || "";
+    imgHtml = src
+      ? '<img class="card-detail-img" src="' + esc(src) + '" alt="' + esc(card.name) + '" data-scan="' + esc(card.cardId) +
+        '" data-sources="' + esc(JSON.stringify(sources)) + '" data-src-idx="0" onerror="cardImgError(this)" onload="cardImgLoad(this)" />'
+      : '<div class="card-detail-img" style="display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem"><strong>' + esc(card.name) + '</strong></div>';
+  }
+  var facts = "";
+  if (!card.isArt){
+    facts = '<dl class="facts">' +
+      '<div><dt>Set</dt><dd>' + esc(card.setName || card.setId || "—") + '</dd></div>' +
+      '<div><dt>Number</dt><dd>' + esc(card.localId || "—") + '</dd></div>' +
+      '<div><dt>Rarity</dt><dd>' + esc(card.rarity || "—") + '</dd></div>' +
+      '<div><dt>Type</dt><dd>' + esc((card.types&&card.types.length?card.types.join(" / "):"—") + (card.hp!=null?" · "+card.hp+" HP":"")) + '</dd></div>' +
+      (card.stage ? '<div><dt>Stage</dt><dd>' + esc(card.stage + (card.evolvesFrom?" · evolves from "+card.evolvesFrom:"")) + '</dd></div>' : "") +
+      (card.illustrator ? '<div><dt>Illustrator</dt><dd>' + esc(card.illustrator) + '</dd></div>' : "") +
+      '<div><dt>Finish</dt><dd>' + esc(label || "Normal") + '</dd></div>' +
+      '<div><dt>Status</dt><dd>' + (card.owned ? "Owned" : "Still needed") + '</dd></div>' +
+      '<div><dt>Pocket</dt><dd>Page ' + pageNum + ', pocket ' + (card.position+1) + '</dd></div>' +
+      '</dl>' +
+      (card.description ? '<p class="muted"><em>' + esc(card.description) + '</em></p>' : "");
+  } else {
+    facts = '<dl class="facts"><div><dt>Kind</dt><dd>Custom art</dd></div>' +
+      '<div><dt>Status</dt><dd>' + (card.owned ? "Owned" : "Still needed") + '</dd></div>' +
+      '<div><dt>Pocket</dt><dd>Page ' + pageNum + ', pocket ' + (card.position+1) + '</dd></div></dl>';
+  }
+  var editHtml = "";
+  if (editable){
+    editHtml =
+      '<div class="field"><label>Status</label><div class="seg">' +
+        '<button type="button" class="chip" data-action="card-owned" data-owned="1" aria-pressed="' + card.owned + '">Owned</button>' +
+        '<button type="button" class="chip" data-action="card-owned" data-owned="0" aria-pressed="' + (!card.owned) + '">Still needed</button></div></div>' +
+      (card.isArt ? "" :
+      '<div class="field"><label>Finish</label><div class="seg">' +
+        ["normal","reverse","holo"].map(function(v){
+          return '<button type="button" class="chip" data-action="card-variant" data-variant="' + v +
+            '" aria-pressed="' + (card.variant===v) + '">' + (variantLabel(v)||"Normal") + '</button>';
+        }).join("") + '</div></div>') +
+      '<div class="field"><label for="card-comment">Your comment</label>' +
+        '<textarea id="card-comment" rows="3" maxlength="1000" placeholder="Condition, where it came from, what it cost…">' + esc(card.comment||"") + '</textarea>' +
+        '<div class="toolbar"><button type="button" class="btn small-btn" data-action="card-comment-save">Save comment</button></div></div>' +
+      '<div class="toolbar">' +
+        '<button type="button" class="btn" data-action="card-move">Move to another pocket</button>' +
+        '<button type="button" class="btn danger-btn" data-action="card-remove">Remove from binder</button></div>';
+  } else if (card.comment){
+    editHtml = '<div class="field"><label>Your comment</label><p style="white-space:pre-wrap;margin:.3rem 0">' + esc(card.comment) + '</p></div>';
+  }
+  return sheetWrap(card.name, imgHtml + facts + editHtml);
+}
+function searchSheetHtml(){
+  var s = state.search;
+  if (!s) return "";
+  var binder = binderById(s.binderId);
+  var target = s.position != null ? "pocket " + (s.position+1) : "the end of the binder";
+  var results = "";
+  if (s.busy) results = '<p class="muted" role="status">Searching the card database…</p>';
+  else if (s.error) results = '<p class="danger" role="alert">' + esc(s.error) + '</p>';
+  else if (s.results){
+    if (!s.results.length) results = '<p class="muted">No cards matched. Try a shorter name, or check the spelling — “pikachu promo” and “charizard reverse” understand those extra words.</p>';
+    else{
+      results = '<div class="search-results">' + s.results.map(function(r,i){
+        var label = variantLabel(r.variant);
+        var sources = cardImageSources({imageBase:r.imageBase,setId:setIdOf(r.cardId,r.localId),localId:r.localId},"low");
+        var thumb = sources.length
+          ? '<img src="' + esc(sources[0]) + '" alt="" loading="lazy" data-sources="' + esc(JSON.stringify(sources)) + '" data-src-idx="0" onerror="cardImgError(this)" onload="cardImgLoad(this)" />'
+          : '<span class="fallback-name" style="display:flex;height:100%;align-items:center;justify-content:center;padding:.5rem;text-align:center">' + esc(r.name) + '</span>';
+        return '<button type="button" class="result" data-action="search-add" data-idx="' + i + '" aria-label="Add ' + esc(r.name) + (label?", "+label:"") + ' to ' + esc(binder?binder.name:"binder") + '">' +
+          '<span class="thumb">' + thumb + (label?'<span class="badge ' + r.variant + '">' + esc(label) + '</span>':"") + '</span>' +
+          '<span class="rname">' + esc(r.name) + '</span>' +
+          '<span class="rsub">' + esc(r.cardId) + (label?" · "+esc(label):"") + '</span>' +
+          '<span class="add-line">＋ Add' + (s.asNeeded?" as still needed":"") + '</span></button>';
+      }).join("") + '</div>' +
+      '<div class="page-nav">' +
+        '<button type="button" class="btn" data-action="search-prev"' + (s.page<=1?" disabled":"") + '>← Previous</button>' +
+        '<span class="where">Page ' + s.page + '</span>' +
+        '<button type="button" class="btn" data-action="search-next"' + (!s.hasMore?" disabled":"") + '>Next →</button></div>';
+    }
+  }
+  return sheetWrap("Add cards" + (binder ? " to " + binder.name : ""),
+    '<p class="muted small" style="margin-top:0">Cards go into ' + target + '. Search needs a connection; your binder itself doesn\'t. ' +
+    'Each finish (normal, reverse holo, holo) is its own entry. Try “promo” on its own, or “pikachu promo”.</p>' +
+    '<form id="search-form"><div class="field"><label>Search by</label><div class="seg">' +
+      '<button type="button" class="chip" data-action="search-by" data-by="name" aria-pressed="' + (s.searchBy==="name") + '">Card name</button>' +
+      '<button type="button" class="chip" data-action="search-by" data-by="artist" aria-pressed="' + (s.searchBy==="artist") + '">Artist</button></div></div>' +
+    '<div class="field"><label for="search-query">' + (s.searchBy==="artist" ? "Artist (illustrator)" : "Card name") + '</label>' +
+      '<input id="search-query" value="' + esc(s.query) + '" placeholder="' + (s.searchBy==="artist" ? "e.g. Sugimori" : "e.g. Umbreon, or “pikachu promo”") + '" autocomplete="off" /></div>' +
+    '<div class="field"><label class="checkline"><input type="checkbox" id="search-needed"' + (s.asNeeded?" checked":"") + ' />' +
+      '<span>Add as “still needed” (planning pockets you don\'t own yet)</span></label></div>' +
+    '<div class="toolbar"><button type="submit" class="btn primary"' + (s.busy?" disabled":"") + '>Search</button>' +
+      '<button type="button" class="btn" data-action="custom-art-add">Add custom art picture…</button></div></form>' +
+    results);
+}
+function importSheetHtml(){
+  var p = state.importPreview;
+  if (!p) return "";
+  var rows = p.file.binders.map(function(b,i){
+    var clash = state.binders.find(function(x){ return x.name === b.name; });
+    var decision = p.decisions[i];
+    function btn(value,label){
+      return '<button type="button" class="chip" data-action="import-decision" data-idx="' + i + '" data-value="' + value +
+        '" aria-pressed="' + (decision===value) + '">' + label + '</button>';
+    }
+    var choices = clash
+      ? '<p class="small muted">You already have a binder called “' + esc(b.name) + '” on this device (' +
+        clash.cards.length + (clash.cards.length===1?" card":" cards") + ', changed ' + esc(formatWhen(clash.updatedAt)) +
+        '). Nothing is overwritten unless you pick “Keep that one”.</p><div class="seg">' +
+        btn("skip","Keep this one") + btn("replace","Keep that one") + btn("keepBoth","Keep both") + '</div>'
+      : '<div class="seg">' + btn("add","Import") + btn("skip","Skip") + '</div>';
+    return '<div class="import-row"><h3 class="font-display">“' + esc(b.name) + '”</h3>' +
+      '<p class="small muted" style="margin:.2rem 0 .6rem">' + b.cards.length + (b.cards.length===1?" card":" cards") +
+      ' · ' + b.pockets + '-pocket · ' + b.pageCount + (b.pageCount===1?" page":" pages") +
+      (b.readOnly ? ' · view-only' : "") + ' · changed ' + esc(formatWhen(b.updatedAt)) + '</p>' + choices + '</div>';
+  }).join("");
+  return sheetWrap("What's in this file",
+    '<p class="muted" style="margin-top:0">' + esc(p.label) + ' · exported ' + esc(formatWhen(p.file.exportedAt)) +
+    (p.file.sourceDevice ? ' from ' + esc(p.file.sourceDevice) : "") + ' · ' + p.file.binders.length +
+    (p.file.binders.length===1?" binder":" binders") + '. Choose what to do with each one — nothing is written until you tap Import.</p>' +
+    rows +
+    '<div class="toolbar"><button type="button" class="btn primary" data-action="import-confirm">Import</button>' +
+    '<button type="button" class="btn" data-action="close-sheet">Cancel</button></div>');
+}
+function exportSheetHtml(sheet){
+  var binder = binderById(sheet.binderId);
+  if (!binder) return "";
+  return sheetWrap("Export “" + binder.name + "”",
+    '<p class="muted" style="margin-top:0">Export makes a .showfolio file with this binder and its own pictures (cover art and custom art). ' +
+    'Card scans aren\'t copied into the file — the other device saves its own copies with “Save scans offline”.</p>' +
+    '<div class="field"><label class="checkline"><input type="checkbox" id="export-viewonly" />' +
+    '<span>View-only for the person receiving it — they can look through it, but can\'t change it.</span></label></div>' +
+    '<div class="toolbar"><button type="button" class="btn primary" data-action="export-binder-confirm" data-id="' + binder.id + '">Share / export binder</button>' +
+    '<button type="button" class="btn" data-action="close-sheet">Cancel</button></div>');
+}
+function confirmSheetHtml(sheet){
+  return sheetWrap(sheet.title,
+    '<p style="white-space:pre-wrap">' + esc(sheet.message) + '</p>' +
+    '<div class="toolbar"><button type="button" class="btn danger-btn" data-action="confirm-yes">' + esc(sheet.confirmLabel||"Yes, do it") + '</button>' +
+    '<button type="button" class="btn" data-action="close-sheet">Cancel</button></div>');
+}
+
+function settingsHtml(){
+  var totalCards = state.binders.reduce(function(n,b){ return n+b.cards.length; },0);
+  var accents = ACCENT_PRESETS.map(function(p){
+    return '<button type="button" class="swatch" style="background:' + p[0] + '" data-action="set-accent" data-color="' + p[0] +
+      '" aria-label="Button colour ' + p[1] + '" aria-pressed="' + (settings.accentColor===p[0]) + '"></button>';
+  }).join("");
+  return sheetWrap("Settings",
+    '<p class="muted small" style="margin-top:0">Settings are saved per device, like menu and binder size in the full app — the right size for this phone is wrong for a laptop.</p>' +
+    '<div class="field"><label>Theme</label><div class="seg">' +
+      ["system","light","dark"].map(function(t){
+        return '<button type="button" class="chip" data-action="set-theme" data-theme="' + t +
+          '" aria-pressed="' + (settings.themeMode===t) + '">' + t.charAt(0).toUpperCase()+t.slice(1) + '</button>';
+      }).join("") + '</div></div>' +
+    '<div class="field"><label>Button colour</label><div class="swatches">' + accents +
+      '<button type="button" class="btn small-btn" data-action="set-accent" data-color="">Default</button></div></div>' +
+    '<div class="field"><label>Opens on</label><div class="seg">' +
+      '<button type="button" class="chip" data-action="set-default-view" data-view="view" aria-pressed="' + (settings.defaultView==="view") + '">View shelf</button>' +
+      '<button type="button" class="chip" data-action="set-default-view" data-view="edit" aria-pressed="' + (settings.defaultView==="edit") + '">Edit shelf</button></div>' +
+      '<p class="hint">Which side the app opens on next time.</p></div>' +
+    '<div class="field"><label for="set-menu-size">Menu size — ' + Math.round(settings.menuScale*100) + '%</label>' +
+      '<input type="range" id="set-menu-size" min="60" max="150" step="5" value="' + Math.round(settings.menuScale*100) + '" /></div>' +
+    '<div class="field"><label for="set-binder-size">Binder size on the shelf</label>' +
+      '<input type="range" id="set-binder-size" min="100" max="220" step="5" value="' + settings.binderSize + '" /></div>' +
+    '<div class="field"><label for="set-device-name">This device\'s name</label>' +
+      '<input id="set-device-name" maxlength="60" value="' + esc(settings.deviceName) + '" placeholder="e.g. Fold3" autocomplete="off" />' +
+      '<p class="hint">Written into exports so an import conflict screen can say where a version came from.</p>' +
+      '<div class="toolbar"><button type="button" class="btn small-btn" data-action="save-device-name">Save device name</button></div></div>' +
+    '<div class="field"><label>On this device</label>' +
+      '<p class="small muted" style="margin:.3rem 0">' + state.binders.length + (state.binders.length===1?" binder":" binders") +
+      ' · ' + totalCards + (totalCards===1?" card":" cards") + ' · ' + state.scanKeys.size +
+      ' saved card scans. Library and scans live in this browser\'s on-device storage (IndexedDB).</p>' +
+      '<p class="small muted" id="storage-estimate" style="margin:.3rem 0"></p>' +
+      '<div class="toolbar">' +
+        '<button type="button" class="btn small-btn" data-action="download-all-scans">Save card scans for offline</button>' +
+        '<button type="button" class="btn small-btn" data-action="clear-scans">Clear saved scans</button>' +
+        '<button type="button" class="btn small-btn" data-action="export-library">Back up whole library</button>' +
+        '<button type="button" class="btn small-btn" data-action="import">Import</button>' +
+      '</div></div>' +
+    '<div class="field"><label>Danger zone</label>' +
+      '<p class="hint">Erasing removes every binder and saved scan from this device. Export a backup first — there is no undo and no server copy.</p>' +
+      '<button type="button" class="btn danger-btn" data-action="erase-library">Erase library on this device</button></div>');
+}
+function helpHtml(){
+  return sheetWrap("Offline test & help",
+    '<h3 class="font-display">The offline test</h3><ol class="steps" style="margin:.4rem 0">' +
+    '<li>Import your whole-library backup and check the shelf shows your binders with the right card counts.</li>' +
+    '<li>While online, use menu → “Save card scans for offline” and let it finish.</li>' +
+    '<li>Turn on aeroplane mode. Close the app completely, then reopen it.</li>' +
+    '<li>Your shelf, binder pages, cover art, custom art and saved scans should all show. Make a small edit (mark a card owned), close and reopen again — the edit should still be there.</li>' +
+    '<li>Card search will say it needs a connection. That\'s expected: search is the one online-only part.</li></ol>' +
+    '<h3 class="font-display">What “standalone” means here</h3>' +
+    '<p>Binders, cards and settings are saved on this device (IndexedDB for the library and scans, small preferences in local storage). ' +
+    'No account, no server. Exports are the same .showfolio files the full Showfolio makes, so a backup moves between them either way.</p>' +
+    '<h3 class="font-display">Honest limits of this build</h3>' +
+    '<p>This core build is opened as a web page. Your <em>library</em> is on-device and reopens offline, and saved scans show offline — ' +
+    'but a guaranteed offline <em>app shell</em> and a proper home-screen install (an installable PWA) need a service worker and manifest served ' +
+    'from the hosting root. A single page inside another app\'s frame can\'t register one. That arrives with the GitHub Pages hosting step; ' +
+    'until then, “Add to Home screen” gives you a shortcut, and whether the page itself loads in aeroplane mode depends on the browser\'s cache. ' +
+    'If the shell won\'t load offline, that\'s the known gap this test is meant to expose — your data is still safe on the device.</p>' +
+    '<p>Browser storage can also be cleared by the browser or by clearing site data. Keep a .showfolio backup in Drive or Files — that file is the real safety net.</p>' +
+    '<h3 class="font-display">Not in the core yet</h3>' +
+    '<p>Binder slicer, presentation animations and zipper, sync-folder support, and the camera scanner come after this foundation is proven on your phone.</p>');
+}
+function sheetHtml(){
+  var s = state.sheet;
+  if (!s) return "";
+  if (s.kind === "binder-form") return binderFormHtml(s);
+  if (s.kind === "card") return cardSheetHtml(s);
+  if (s.kind === "search") return searchSheetHtml();
+  if (s.kind === "import") return importSheetHtml();
+  if (s.kind === "export") return exportSheetHtml(s);
+  if (s.kind === "confirm") return confirmSheetHtml(s);
+  if (s.kind === "settings") return settingsHtml();
+  if (s.kind === "help") return helpHtml();
+  return "";
+}
+function render(){
+  var app = document.getElementById("app");
+  if (!state.loaded){
+    app.innerHTML = '<main><section class="panel empty-hero">' +
+      '<img class="logo" src="assets/showfolio-logo-final.webp" alt="Showfolio logo" />' +
+      '<h2 class="section font-display" style="margin-top:1rem">Opening your shelf…</h2>' +
+      '<p class="muted">Loading the library saved on this device.</p></section></main>';
+    return;
+  }
+  if (state.loadError){
+    app.innerHTML = '<main><section class="panel"><h2 class="section font-display">The on-device library couldn\'t be opened</h2>' +
+      '<p class="danger">' + esc(state.loadError) + '</p>' +
+      '<p class="muted">Try reopening the app. If this browser blocks on-device storage (private mode can), open Showfolio in a normal browser tab instead. ' +
+      'Your .showfolio backup file is unaffected either way.</p></section></main>';
+    return;
+  }
+  var main = state.screen === "binder" ? binderScreenHtml() : shelfHtml();
+  app.innerHTML = headerHtml() + menuHtml() + '<main>' + scanJobHtml() + main + '</main>' + sheetHtml();
+  renderSaveState();
+  renderScanJob();
+  hydrateScans(app);
+  if (state.sheet && state.sheet.kind === "settings" && navigator.storage && navigator.storage.estimate){
+    navigator.storage.estimate().then(function(est){
+      var el = document.getElementById("storage-estimate");
+      if (el && est && typeof est.usage === "number")
+        el.textContent = "This app is using about " + formatBytes(est.usage) + " of on-device storage" +
+          (est.quota ? " (browser allows roughly " + formatBytes(est.quota) + " here)" : "") + ".";
+    }).catch(function(){});
+  }
+}
+
+/* ------------------------------ operations ------------------------------ */
+function askConfirm(title,message,confirmLabel,onYes){
+  state.sheet = { kind:"confirm", title:title, message:message, confirmLabel:confirmLabel, onYes:onYes };
+  render();
+}
+function openBinder(id){
+  state.openBinderId = id; state.screen = "binder";
+  state.page = 1; state.spread = 0; state.moveUid = null; state.menuOpen = false;
+  render();
+  window.scrollTo(0,0);
+}
+function newBinderDraft(){
+  return { name:"", pockets:9, coverColor:"#5f2d91", coverStyle:"clean", coverArt:null, greyUnownedInView:false };
+}
+function readPictureFile(file){
+  /* validates an uploaded JPEG/PNG/WebP the same way imports are checked */
+  if (["image/jpeg","image/png","image/webp"].indexOf(file.type) < 0)
+    return Promise.reject(new Error("That picture isn't a JPEG, PNG or WebP — pick one of those."));
+  if (file.size > 3000000)
+    return Promise.reject(new Error("That picture is over 3 MB — pick a smaller one."));
+  return file.arrayBuffer().then(function(buf){
+    var bytes = new Uint8Array(buf);
+    var binary = "";
+    for (var i=0;i<bytes.length;i+=32768)
+      binary += String.fromCharCode.apply(null, bytes.subarray(i,i+32768));
+    var image = { mimeType:file.type, dataBase64:btoa(binary) };
+    checkPicture(image); /* throws with the plain reason */
+    return image;
+  });
+}
+var pendingArtPick = null; /* "cover" | "custom" */
+function pickArt(kind){
+  pendingArtPick = kind;
+  document.getElementById("art-file").click();
+}
+function placeCard(binder, card, position){
+  var occupied = occupiedSet(binder);
+  var pos;
+  if (position != null){
+    if (occupied.has(position)) throw new Error("Pocket " + (position+1) + " already has a card in it — tap an empty pocket instead.");
+    pos = position;
+  } else {
+    pos = binderMaxEnd(binder) + 1;
+  }
+  card.uid = uid(); card.position = pos; card.span = card.span || 1;
+  binder.cards.push(card);
+  touch(binder);
+  return card;
+}
+function runSearch(page){
+  var s = state.search;
+  if (!s) return;
+  s.page = page || 1; s.busy = true; s.error = null;
+  render();
+  searchCards({ query:s.query, page:s.page, searchBy:s.searchBy }).then(function(res){
+    if (state.search !== s) return;
+    s.busy = false; s.results = res.cards; s.hasMore = res.hasMore;
+    render();
+  }).catch(function(err){
+    if (state.search !== s) return;
+    s.busy = false; s.results = null; s.hasMore = false;
+    s.error = !state.online
+      ? "You're offline — card search needs a connection. Your binders, pages and saved scans all work without one."
+      : "The card database couldn't be reached (" + (err && err.message ? err.message : err) + "). Check your connection and try again.";
+    render();
+  });
+}
+function addSearchResult(idx){
+  var s = state.search;
+  var binder = binderById(s.binderId);
+  var r = s.results && s.results[idx];
+  if (!binder || !r) return;
+  if (binder.readOnly){ showToast("This binder is view-only — it can't be changed."); return; }
+  var card = {
+    cardId:r.cardId, name:r.name, localId:r.localId,
+    setId:setIdOf(r.cardId,r.localId), setName:null,
+    imageBase:r.imageBase, rarity:null, category:null, types:[], hp:null,
+    stage:null, evolvesFrom:null, illustrator:null, description:null,
+    comment:null, variant:r.variant, owned:!s.asNeeded, span:1,
+    image:null, isArt:false
+  };
+  try{ placeCard(binder,card,s.position); }
+  catch(e){ showToast(e.message); return; }
+  var placedAt = card.position;
+  state.sheet = null; state.search = null;
+  state.page = Math.floor(placedAt / binder.pockets) + 1;
+  persist(); render();
+  showToast("Added " + card.name + (variantLabel(card.variant) ? " (" + variantLabel(card.variant) + ")" : "") +
+    " to pocket " + (placedAt+1) + (card.owned ? "." : " as still needed."));
+  /* best-effort: save full details + scan copy for offline */
+  fetchCardFacts(card.cardId).then(function(facts){
+    if (!facts) return;
+    var live = binder.cards.find(function(c){ return c.uid === card.uid; });
+    if (!live) return;
+    live.name = facts.name; live.localId = facts.localId; live.setId = facts.setId;
+    live.setName = facts.setName || null; live.rarity = facts.rarity;
+    live.category = facts.category; live.types = facts.types; live.hp = facts.hp;
+    live.stage = facts.stage; live.evolvesFrom = facts.evolvesFrom;
+    live.illustrator = facts.illustrator; live.description = facts.description;
+    if (!live.imageBase && facts.imageBase) live.imageBase = facts.imageBase;
+    persist();
+    cacheScan(live).then(function(){ render(); });
+  });
+  cacheScan(card).then(function(){ render(); });
+}
+
+/* ------------------------------ events ------------------------------ */
+function currentBinder(){ return binderById(state.openBinderId); }
+document.addEventListener("click",function(ev){
+  var el = ev.target.closest("[data-action]");
+  if (!el) return;
+  var action = el.getAttribute("data-action");
+  var id = el.getAttribute("data-id");
+  var binder = currentBinder();
+
+  if (action === "close-menu-backdrop" && ev.target !== el) return;
+  if (action === "close-sheet-backdrop" && ev.target !== el) return;
+
+  switch(action){
+    case "toggle-menu": state.menuOpen = !state.menuOpen; render(); break;
+    case "close-menu-backdrop": state.menuOpen = false; render(); break;
+    case "close-sheet": state.sheet = null; state.search = null; state.importPreview = null; render(); break;
+    case "set-mode":
+      state.mode = el.getAttribute("data-mode"); state.moveUid = null;
+      if (state.screen === "binder"){ state.page = 1; state.spread = 0; }
+      render(); break;
+    case "menu-shelf-view": state.mode="view"; state.screen="shelf"; state.menuOpen=false; render(); break;
+    case "menu-shelf-edit": state.mode="edit"; state.screen="shelf"; state.menuOpen=false; render(); break;
+    case "back-shelf": state.screen="shelf"; state.moveUid=null; render(); break;
+    case "open-binder": openBinder(id); break;
+    case "new-binder":
+      state.menuOpen = false;
+      state.sheet = { kind:"binder-form", binderId:null, draft:newBinderDraft() };
+      render();
+      setTimeout(function(){ var n=document.getElementById("bf-name"); if(n) n.focus(); },50);
+      break;
+    case "edit-binder": {
+      var b = binderById(id);
+      if (!b) break;
+      state.sheet = { kind:"binder-form", binderId:b.id, draft:{
+        name:b.name, pockets:b.pockets, coverColor:b.coverColor, coverStyle:b.coverStyle,
+        coverArt:b.coverArt, greyUnownedInView:b.greyUnownedInView } };
+      render(); break;
+    }
+    case "draft-pockets": state.sheet.draft.pockets = parseInt(el.getAttribute("data-pockets"),10); syncBinderDraft(); render(); break;
+    case "draft-cover-color": state.sheet.draft.coverColor = el.getAttribute("data-color"); syncBinderDraft(); render(); break;
+    case "draft-cover-style": state.sheet.draft.coverStyle = el.getAttribute("data-style"); syncBinderDraft(); render(); break;
+    case "draft-cover-art-pick": syncBinderDraft(); pickArt("cover"); break;
+    case "draft-cover-art-clear":
+      syncBinderDraft(); state.sheet.draft.coverArt = null;
+      if (state.sheet.draft.coverStyle === "art") state.sheet.draft.coverStyle = "clean";
+      render(); break;
+    case "delete-binder": {
+      var db = binderById(id);
+      if (!db) break;
+      askConfirm("Delete “" + db.name + "”?",
+        "This deletes the binder and its " + db.cards.length + (db.cards.length===1?" card":" cards") +
+        " from this device. There is no undo — export it first if you might want it back.",
+        "Delete binder", function(){
+          state.binders = state.binders.filter(function(x){ return x.id !== db.id; });
+          if (state.openBinderId === db.id){ state.screen="shelf"; state.openBinderId=null; }
+          persist(); render();
+          showToast("Deleted “" + db.name + "”.");
+        });
+      break;
+    }
+    case "move-binder": {
+      var idx = state.binders.findIndex(function(x){ return x.id === id; });
+      var dir = parseInt(el.getAttribute("data-dir"),10);
+      var swap = idx + dir;
+      if (idx < 0 || swap < 0 || swap >= state.binders.length) break;
+      var tmp = state.binders[idx]; state.binders[idx] = state.binders[swap]; state.binders[swap] = tmp;
+      persist(); render(); break;
+    }
+    case "import":
+      state.menuOpen = false; state.sheet = null;
+      document.getElementById("import-file").click();
+      render(); break;
+    case "import-decision":
+      state.importPreview.decisions[parseInt(el.getAttribute("data-idx"),10)] = el.getAttribute("data-value");
+      render(); break;
+    case "import-confirm": {
+      var p = state.importPreview;
+      if (!p) break;
+      var results = applyImport(p.file,p.decisions);
+      state.importPreview = null; state.sheet = null; state.screen = "shelf";
+      settings.setupDone = true; saveSettings();
+      persist(); render();
+      var summary = results.map(function(r){
+        if (r.action === "skipped") return "Skipped “" + r.name + "”.";
+        if (r.action === "kept-both") return "Kept both — the file's version is now “" + r.finalName + "” (" + r.cardCount + " cards).";
+        if (r.action === "replaced") return "Replaced “" + r.name + "” with the file's version (" + r.cardCount + " cards).";
+        return "Imported “" + r.finalName + "” (" + r.cardCount + " cards).";
+      }).join(" ");
+      showToast("Import finished. " + summary + (state.online ? " Use “Save card scans for offline” while you're online." : ""));
+      break;
+    }
+    case "export-library": state.menuOpen=false; state.sheet=null; render(); exportLibrary(); break;
+    case "export-binder": state.sheet = { kind:"export", binderId:id }; render(); break;
+    case "export-binder-confirm": {
+      var eb = binderById(id);
+      var vo = document.getElementById("export-viewonly");
+      state.sheet = null; render();
+      if (eb) exportBinder(eb, !!(vo && vo.checked));
+      break;
+    }
+    case "download-all-scans":
+      state.menuOpen=false; state.sheet=null; render();
+      downloadScans(state.binders,"your whole library"); break;
+    case "download-binder-scans": {
+      var sb = binderById(id);
+      if (sb) downloadScans([sb],"“" + sb.name + "”");
+      break;
+    }
+    case "clear-scans":
+      askConfirm("Clear saved card scans?",
+        "This removes the " + state.scanKeys.size + " scan copies saved on this device. Pockets will load scans from the card database again while online, and show card names offline until you re-save them. Your binders and cards are untouched.",
+        "Clear scans", function(){
+          idbClear("scans").then(function(){
+            Object.keys(state.scanUrls).forEach(function(k){ URL.revokeObjectURL(state.scanUrls[k]); });
+            state.scanUrls = {}; state.scanKeys = new Set();
+            render(); showToast("Saved scans cleared.");
+          });
+        });
+      break;
+    case "erase-library":
+      askConfirm("Erase the library on this device?",
+        "Every binder (" + state.binders.length + ") and saved scan on this device will be deleted. There is no server copy and no undo.\n\nExport a whole-library backup first unless you're sure.",
+        "Erase everything", function(){
+          state.binders = []; state.screen="shelf"; state.openBinderId=null;
+          Promise.all([persist(), idbClear("scans")]).then(function(){
+            state.scanKeys = new Set(); state.scanUrls = {};
+            render(); showToast("Library erased from this device. Import a backup to bring it back.");
+          });
+        });
+      break;
+    case "open-settings": state.menuOpen=false; state.sheet={kind:"settings"}; render(); break;
+    case "open-help": state.menuOpen=false; state.sheet={kind:"help"}; render(); break;
+    case "set-theme": settings.themeMode = el.getAttribute("data-theme"); saveSettings(); render(); break;
+    case "set-accent": settings.accentColor = el.getAttribute("data-color") || null; saveSettings(); render(); break;
+    case "set-default-view": settings.defaultView = el.getAttribute("data-view"); saveSettings(); render(); break;
+    case "save-device-name": {
+      var dn = document.getElementById("set-device-name");
+      settings.deviceName = dn ? dn.value.trim().slice(0,60) : "";
+      saveSettings(); showToast(settings.deviceName ? "This device is “" + settings.deviceName + "” in exports." : "Device name cleared.");
+      break;
+    }
+    /* ----- binder pages ----- */
+    case "page-prev": state.page = Math.max(1,state.page-1); render(); break;
+    case "page-next": if (binder) state.page = Math.min(pageStats(binder).displayed,state.page+1); render(); break;
+    case "spread-prev": state.spread = Math.max(0,state.spread-1); render(); break;
+    case "spread-next":
+      if (binder) state.spread = Math.min(Math.floor(pageStats(binder).displayed/2),state.spread+1);
+      render(); break;
+    case "add-page": {
+      if (!binder || binder.readOnly) break;
+      binder.pageCount = pageStats(binder).displayed + 1;
+      touch(binder); state.page = binder.pageCount;
+      persist(); render(); showToast("Added a fresh page at the end (page " + binder.pageCount + ").");
+      break;
+    }
+    case "insert-page": {
+      if (!binder || binder.readOnly) break;
+      var stats = pageStats(binder);
+      var beforePage = state.page;
+      var seam = (beforePage-1) * binder.pockets;
+      binder.cards.forEach(function(c){
+        if (c.position + Math.max(1,c.span||1) - 1 >= seam) c.position += binder.pockets;
+      });
+      binder.pageCount = stats.effective + 1;
+      touch(binder); persist(); render();
+      showToast("Inserted a fresh page before page " + beforePage + " — later cards shifted one page on.");
+      break;
+    }
+    case "delete-page": {
+      if (!binder || binder.readOnly) break;
+      var dstats = pageStats(binder);
+      var page = state.page;
+      if (dstats.effective <= 1){ showToast("This binder only has one page, so it can't be deleted — a binder always keeps at least one page."); break; }
+      if (page > dstats.effective){ showToast("That page is the fresh trailing page — there's nothing to delete yet."); break; }
+      var start = (page-1)*binder.pockets, end = start + binder.pockets - 1;
+      var onPage = binder.cards.filter(function(c){
+        return c.position <= end && c.position + Math.max(1,c.span||1) - 1 >= start;
+      });
+      askConfirm("Delete page " + page + "?",
+        onPage.length
+          ? "The " + onPage.length + (onPage.length===1?" card":" cards") + " on this page will be removed with it, and every later card shifts one page earlier. There is no undo."
+          : "This page is empty. Every later card shifts one page earlier.",
+        "Delete page", function(){
+          binder.cards = binder.cards.filter(function(c){ return onPage.indexOf(c) < 0; });
+          binder.cards.forEach(function(c){ if (c.position > end) c.position -= binder.pockets; });
+          binder.pageCount = Math.max(1,dstats.effective - 1);
+          state.page = Math.min(page,pageStats(binder).displayed);
+          touch(binder); persist(); render();
+          showToast("Deleted page " + page + (onPage.length ? " and its " + onPage.length + (onPage.length===1?" card.":" cards.") : "."));
+        });
+      break;
+    }
+    /* ----- cards ----- */
+    case "empty-pocket": {
+      if (!binder) break;
+      var pos = parseInt(el.getAttribute("data-pos"),10);
+      if (state.moveUid){ moveCardTo(pos); break; }
+      state.search = { binderId:binder.id, position:pos, query:"", page:1, searchBy:"name",
+        asNeeded:false, busy:false, error:null, results:null, hasMore:false };
+      state.sheet = { kind:"search" };
+      render();
+      setTimeout(function(){ var q=document.getElementById("search-query"); if(q) q.focus(); },50);
+      break;
+    }
+    case "move-target": showToast("That pocket is taken — tap an empty pocket, or cancel the move."); break;
+    case "add-cards": {
+      if (!binder) break;
+      state.search = { binderId:binder.id, position:null, query:"", page:1, searchBy:"name",
+        asNeeded:false, busy:false, error:null, results:null, hasMore:false };
+      state.sheet = { kind:"search" };
+      render();
+      setTimeout(function(){ var q=document.getElementById("search-query"); if(q) q.focus(); },50);
+      break;
+    }
+    case "card-tap":
+      if (!binder) break;
+      state.sheet = { kind:"card", binderId:binder.id, uid:el.getAttribute("data-uid") };
+      render(); break;
+    case "card-owned": {
+      var c1 = sheetCard(); if (!c1) break;
+      c1.owned = el.getAttribute("data-owned") === "1";
+      touch(binder); persist(); render(); break;
+    }
+    case "card-variant": {
+      var c2 = sheetCard(); if (!c2) break;
+      c2.variant = el.getAttribute("data-variant");
+      touch(binder); persist(); render(); break;
+    }
+    case "card-comment-save": {
+      var c3 = sheetCard(); if (!c3) break;
+      var ta = document.getElementById("card-comment");
+      c3.comment = ta && ta.value.trim() ? ta.value.trim().slice(0,1000) : null;
+      touch(binder); persist(); render(); showToast("Comment saved.");
+      break;
+    }
+    case "card-move": {
+      var c4 = sheetCard(); if (!c4) break;
+      state.moveUid = c4.uid; state.sheet = null;
+      state.page = Math.floor(c4.position / binder.pockets) + 1;
+      render(); break;
+    }
+    case "cancel-move": state.moveUid = null; render(); break;
+    case "card-remove": {
+      var c5 = sheetCard(); if (!c5) break;
+      askConfirm("Remove “" + c5.name + "”?",
+        "It comes out of “" + binder.name + "” and its pocket is left empty. The card itself is still in the database if you want it back.",
+        "Remove card", function(){
+          binder.cards = binder.cards.filter(function(x){ return x.uid !== c5.uid; });
+          touch(binder); persist(); render();
+          showToast("Removed “" + c5.name + "” — pocket left empty.");
+        });
+      break;
+    }
+    /* ----- search ----- */
+    case "search-by":
+      if (state.search){ syncSearchDraft(); state.search.searchBy = el.getAttribute("data-by"); render(); }
+      break;
+    case "search-prev": if (state.search && state.search.page > 1) runSearch(state.search.page-1); break;
+    case "search-next": if (state.search && state.search.hasMore) runSearch(state.search.page+1); break;
+    case "search-add": addSearchResult(parseInt(el.getAttribute("data-idx"),10)); break;
+    case "custom-art-add": syncSearchDraft(); pickArt("custom"); break;
+    case "confirm-yes": {
+      var onYes = state.sheet && state.sheet.onYes;
+      state.sheet = null;
+      if (onYes) onYes(); else render();
+      break;
+    }
+  }
+});
+function sheetCard(){
+  if (!state.sheet || state.sheet.kind !== "card") return null;
+  var binder = binderById(state.sheet.binderId);
+  if (!binder || binder.readOnly) return null;
+  return binder.cards.find(function(c){ return c.uid === state.sheet.uid; }) || null;
+}
+function moveCardTo(pos){
+  var binder = currentBinder();
+  if (!binder || !state.moveUid) return;
+  var card = binder.cards.find(function(c){ return c.uid === state.moveUid; });
+  if (!card){ state.moveUid = null; render(); return; }
+  var occupied = occupiedSet(binder);
+  /* the moving card's own pockets don't block itself */
+  for (var i=0;i<Math.max(1,card.span||1);i++) occupied.delete(card.position+i);
+  var blocked = false;
+  for (var j=0;j<Math.max(1,card.span||1);j++) if (occupied.has(pos+j)) blocked = true;
+  if (blocked){ showToast("That pocket is taken — tap an empty pocket, or cancel the move."); return; }
+  card.position = pos;
+  state.moveUid = null;
+  state.page = Math.floor(pos / binder.pockets) + 1;
+  touch(binder); persist(); render();
+  showToast("Moved “" + card.name + "” to pocket " + (pos+1) + ".");
+}
+function syncBinderDraft(){
+  if (!state.sheet || state.sheet.kind !== "binder-form") return;
+  var name = document.getElementById("bf-name");
+  var color = document.getElementById("bf-color");
+  var grey = document.getElementById("bf-grey");
+  if (name) state.sheet.draft.name = name.value;
+  if (color && /^#[0-9a-fA-F]{6}$/.test(color.value)) state.sheet.draft.coverColor = color.value;
+  if (grey) state.sheet.draft.greyUnownedInView = grey.checked;
+}
+function syncSearchDraft(){
+  if (!state.search) return;
+  var q = document.getElementById("search-query");
+  var needed = document.getElementById("search-needed");
+  if (q) state.search.query = q.value;
+  if (needed) state.search.asNeeded = needed.checked;
+}
+document.addEventListener("submit",function(ev){
+  if (ev.target.id === "binder-form"){
+    ev.preventDefault();
+    syncBinderDraft();
+    var draft = state.sheet.draft;
+    var name = sanitizeText(draft.name||"").slice(0,60);
+    if (!name){ showToast("Give the binder a name first."); return; }
+    if (state.sheet.binderId){
+      var b = binderById(state.sheet.binderId);
+      if (!b) return;
+      b.name = name; b.pockets = draft.pockets; b.coverColor = draft.coverColor;
+      b.coverStyle = draft.coverStyle; b.coverArt = draft.coverArt;
+      b.greyUnownedInView = draft.greyUnownedInView;
+      touch(b);
+      state.sheet = null; persist(); render();
+      showToast("Saved “" + b.name + "”.");
+    } else {
+      var nb = {
+        id:uid(), name:name, pockets:draft.pockets, pageCount:1,
+        coverColor:draft.coverColor, coverStyle:draft.coverStyle, coverArt:draft.coverArt,
+        greyUnownedInView:draft.greyUnownedInView, readOnly:false,
+        updatedAt:new Date().toISOString(), sourceDevice:settings.deviceName||null, cards:[]
+      };
+      state.binders.push(nb);
+      settings.setupDone = true; saveSettings();
+      state.sheet = null; state.mode = "edit";
+      persist(); openBinder(nb.id);
+      showToast("Created “" + nb.name + "” — tap an empty pocket or Add cards to fill it.");
+    }
+  }
+  if (ev.target.id === "search-form"){
+    ev.preventDefault();
+    syncSearchDraft();
+    if (!state.search.query.trim()){ showToast("Type a card name first — or just “promo” to browse promos."); return; }
+    runSearch(1);
+  }
+});
+document.addEventListener("input",function(ev){
+  if (ev.target.id === "set-menu-size"){
+    settings.menuScale = clamp(parseInt(ev.target.value,10)/100,0.6,1.5);
+    saveSettings();
+    var lbl = document.querySelector('label[for="set-menu-size"]');
+    if (lbl) lbl.textContent = "Menu size — " + Math.round(settings.menuScale*100) + "%";
+  }
+  if (ev.target.id === "set-binder-size"){
+    settings.binderSize = clamp(parseInt(ev.target.value,10),100,220);
+    saveSettings();
+  }
+  if (ev.target.id === "bf-color" && state.sheet && state.sheet.kind === "binder-form")
+    state.sheet.draft.coverColor = ev.target.value;
+});
+document.getElementById("import-file").addEventListener("change",function(ev){
+  var f = ev.target.files && ev.target.files[0];
+  ev.target.value = "";
+  if (f) handleImportFile(f);
+});
+document.getElementById("art-file").addEventListener("change",function(ev){
+  var f = ev.target.files && ev.target.files[0];
+  ev.target.value = "";
+  if (!f) return;
+  readPictureFile(f).then(function(image){
+    if (pendingArtPick === "cover" && state.sheet && state.sheet.kind === "binder-form"){
+      state.sheet.draft.coverArt = image;
+      state.sheet.draft.coverStyle = "art";
+      render();
+      showToast("Cover art set — save the binder to keep it.");
+    } else if (pendingArtPick === "custom" && state.search){
+      var binder = binderById(state.search.binderId);
+      if (!binder) return;
+      var baseName = f.name.replace(/\.[^.]+$/,"").replace(/[-_]+/g," ").trim();
+      var card = {
+        cardId:"custom:art/" + uid(), name:sanitizeText(baseName).slice(0,200) || "Custom art",
+        localId:"", setId:"", setName:null, imageBase:null, rarity:null, category:null,
+        types:[], hp:null, stage:null, evolvesFrom:null, illustrator:null, description:null,
+        comment:null, variant:"normal", owned:!state.search.asNeeded, span:1,
+        image:image, isArt:true
+      };
+      try{ placeCard(binder,card,state.search.position); }
+      catch(e){ showToast(e.message); return; }
+      state.page = Math.floor(card.position / binder.pockets) + 1;
+      state.sheet = null; state.search = null;
+      persist(); render();
+      showToast("Added custom art to pocket " + (card.position+1) + ". Tap it to rename via comment, or remove it.");
+    }
+    pendingArtPick = null;
+  }).catch(function(err){
+    pendingArtPick = null;
+    showToast(err.message || "That picture couldn't be used.");
+  });
+});
+window.addEventListener("online",function(){ state.online = true; render(); showToast("Back online — card search works again."); });
+window.addEventListener("offline",function(){ state.online = false; render(); showToast("Offline. Your library, pages and saved scans still work."); });
+document.addEventListener("keydown",function(ev){
+  if (state.sheet){
+    if (ev.key === "Escape"){ state.sheet = null; state.search = null; state.importPreview = null; render(); }
+    return;
+  }
+  if (state.screen !== "binder") return;
+  var binder = currentBinder();
+  if (!binder) return;
+  var wide = window.innerWidth >= 820 && state.mode === "view";
+  if (ev.key === "ArrowRight"){
+    if (wide) state.spread = Math.min(Math.floor(pageStats(binder).displayed/2),state.spread+1);
+    else state.page = Math.min(pageStats(binder).displayed,state.page+1);
+    render();
+  } else if (ev.key === "ArrowLeft"){
+    if (wide) state.spread = Math.max(0,state.spread-1);
+    else state.page = Math.max(1,state.page-1);
+    render();
+  }
+});
+/* swipe to turn pages (horizontal, deliberate) */
+var touchStart = null;
+document.addEventListener("touchstart",function(ev){
+  if (state.screen !== "binder" || state.sheet) { touchStart = null; return; }
+  var t = ev.changedTouches[0];
+  touchStart = { x:t.clientX, y:t.clientY };
+},{ passive:true });
+document.addEventListener("touchend",function(ev){
+  if (!touchStart || state.screen !== "binder" || state.sheet) return;
+  var t = ev.changedTouches[0];
+  var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy)*1.6) return;
+  var binder = currentBinder();
+  if (!binder) return;
+  var wide = window.innerWidth >= 820 && state.mode === "view";
+  if (dx < 0){
+    if (wide) state.spread = Math.min(Math.floor(pageStats(binder).displayed/2),state.spread+1);
+    else state.page = Math.min(pageStats(binder).displayed,state.page+1);
+  } else {
+    if (wide) state.spread = Math.max(0,state.spread-1);
+    else state.page = Math.max(1,state.page-1);
+  }
+  render();
+},{ passive:true });
+var resizeTimer = null;
+window.addEventListener("resize",function(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function(){ if (state.screen === "binder") render(); },180);
+});
+
+/* ------------------------------ init ------------------------------ */
+loadSettings();
+applySettings();
+state.mode = settings.defaultView;
+render();
+Promise.all([idbGet("kv","library"), refreshScanKeys()]).then(function(results){
+  var saved = results[0];
+  if (saved && Array.isArray(saved.binders)){
+    /* Re-validate our own stored library through the same strict
+       importer, so a corrupted or hand-edited store can never put
+       the app into a state the file format wouldn't allow. Internal
+       ids are re-minted; shelf order is the stored order. */
+    try{
+      if (saved.binders.length){
+        var file = validateShowfolioFile({
+          format:"showfolio", version:1, exportedAt:new Date().toISOString(),
+          sourceDevice:null,
+          binders:saved.binders.map(function(b){ return exportBinderObject(b,false); })
+        });
+        state.binders = file.binders.map(function(data,i){
+          var restored = binderFromExport(data,data.name,saved.binders[i].sourceDevice||null);
+          restored.readOnly = data.readOnly;
+          return restored;
+        });
+      }
+    }catch(e){
+      state.loadError = "The saved library didn't pass Showfolio's own checks (" + e.message + ") Nothing was overwritten — import your backup file to restore, or erase the library in Settings.";
+      state.binders = [];
+    }
+  }
+  state.loaded = true;
+  render();
+}).catch(function(err){
+  state.loaded = true;
+  state.loadError = err && err.message ? err.message : String(err);
+  render();
+});
+
+/* Test hooks: let an automated check prove the import/export
+   round-trip and persistence without touching the visible UI. */
+window.__showfolioStandalone = {
+  validateShowfolioFile:validateShowfolioFile,
+  buildExportFile:buildExportFile,
+  applyImport:applyImport,
+  parseSearchQuery:parseSearchQuery,
+  searchCards:searchCards,
+  persist:persist,
+  getState:function(){ return state; },
+  reloadLibrary:function(){
+    return idbGet("kv","library");
+  }
+};
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
