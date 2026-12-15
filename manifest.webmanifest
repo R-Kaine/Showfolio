@@ -4,7 +4,7 @@
   "description": "A binder showcase for trading-card collections. Local-first: your binders live on your device.",
   "start_url": ".",
   "scope": ".",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#120a24",
   "theme_color": "#5f2d91",
   "icons": [
@@ -26,5 +26,10 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone",
+    "minimal-ui"
   ]
 }
