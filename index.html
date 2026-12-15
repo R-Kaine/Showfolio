@@ -1079,31 +1079,37 @@ function cacheScan(card){
   return tryNext(0);
 }
 function downloadScans(binders, label){
+  /* One pass saves scans and fills in any missing card details, so a
+     card whose backup held only set code + number reads fully offline. */
   var wanted = new Map();
   binders.forEach(function(b){
     b.cards.forEach(function(c){
-      if (!c.isArt && c.cardId && (c.imageBase || (c.setId && c.localId)) && !state.scanKeys.has(c.cardId))
-        wanted.set(c.cardId,c);
+      if (c.isArt || !c.cardId) return;
+      var scanWanted = (c.imageBase || (c.setId && c.localId)) && !state.scanKeys.has(c.cardId);
+      if (scanWanted || cardNeedsDetail(c)) wanted.set(c.cardId,c);
     });
   });
   var list = Array.from(wanted.values());
   if (!list.length){
-    showToast("Every card scan in " + label + " is already saved on this device.");
+    showToast("Every card scan and detail in " + label + " is already saved on this device.");
     return;
   }
   if (!state.online){
-    showToast("You're offline — card scans can only be saved while you have a connection.");
+    showToast("You're offline — card scans and details can only be saved while you have a connection.");
     return;
   }
-  state.scanJob = { done:0, total:list.length, saved:0, label:label };
+  state.scanJob = { done:0, total:list.length, saved:0, details:0, label:label };
   render();
   var idx = 0;
   function worker(){
     if (idx >= list.length) return Promise.resolve();
     var card = list[idx++];
-    return cacheScan(card).then(function(ok){
+    return fetchAndApplyCardDetail(card).then(function(res){
+      if (res && res.changed) state.scanJob.details++;
+      return cacheScan(card);
+    }).then(function(ok){
       state.scanJob.done++;
-      if (ok) state.scanJob.saved++;
+      if (ok || state.scanKeys.has(card.cardId)) state.scanJob.saved++;
       renderScanJob();
       return worker();
     });
@@ -1113,6 +1119,7 @@ function downloadScans(binders, label){
   Promise.all(workers).then(function(){
     var job = state.scanJob; state.scanJob = null;
     showToast("Saved " + job.saved + " of " + job.total + " card scans on this device" +
+      (job.details ? " and filled in details for " + job.details + (job.details===1?" card":" cards") : "") +
       (job.saved < job.total ? " — the rest have no scan in the database yet, or couldn't load. Their names still show offline." : ". They'll show with no connection."));
     render();
   });
@@ -1327,10 +1334,102 @@ function fetchCardFacts(cardId){
       imageBase:str(c.image), rarity:str(c.rarity), category:str(c.category),
       types:Array.isArray(c.types) ? c.types.filter(function(t){ return typeof t==="string"; }) : [],
       hp:typeof c.hp === "number" ? c.hp : null,
-      stage:str(c.stage), evolvesFrom:str(c.evolvesFrom),
+      stage:str(c.stage), evolvesFrom:str(c.evolveFrom) || str(c.evolvesFrom),
       illustrator:str(c.illustrator), description:str(c.description)
     };
   }).catch(function(){ return null; });
+}
+
+/* ------------------- filling in missing card details -------------------
+   Older backups can hold placed cards with no detail snapshot (set code
+   and number only — no set name, rarity, type or illustrator), which
+   used to show as "hgss4 / — / —" forever. When such a card's detail
+   is opened while online (or scans are saved for offline), fetch the
+   full record from TCGdex by card id, fill in only the missing detail
+   fields, and persist, so it reads correctly offline from then on.
+   User fields — pocket, owned, finish, comment, span, custom art —
+   are never touched, and detail already saved is never overwritten.
+   Trainers legitimately have no type/HP/stage, so those only count as
+   missing on a Pokémon. Custom art cards never fetch. */
+function cardNeedsDetail(card){
+  if (!card || card.isArt || card.image || !card.cardId) return false;
+  if (!card.setName || !card.rarity || !card.illustrator || !card.category || !card.imageBase)
+    return true;
+  if (card.category === "Pokemon" &&
+      (!card.types || !card.types.length || card.hp == null || !card.stage))
+    return true;
+  return false;
+}
+function applyCardFacts(card, facts){
+  if (!card || card.isArt || !facts) return false;
+  var changed = false;
+  function fill(field, value){
+    if ((card[field] == null || card[field] === "") && value != null && value !== ""){
+      card[field] = value; changed = true;
+    }
+  }
+  fill("name", facts.name);
+  fill("localId", facts.localId);
+  fill("setId", facts.setId);
+  fill("setName", facts.setName);
+  fill("rarity", facts.rarity);
+  fill("category", facts.category);
+  fill("stage", facts.stage);
+  fill("evolvesFrom", facts.evolvesFrom);
+  fill("illustrator", facts.illustrator);
+  fill("description", facts.description);
+  if (!card.imageBase && facts.imageBase &&
+      facts.imageBase.indexOf("https://assets.tcgdex.net/") === 0){
+    card.imageBase = facts.imageBase; changed = true;
+  }
+  if ((!card.types || !card.types.length) && facts.types && facts.types.length){
+    card.types = facts.types.slice(0,4); changed = true;
+  }
+  if (card.hp == null && facts.hp != null){ card.hp = facts.hp; changed = true; }
+  return changed;
+}
+var detailFetchInFlight = {};   /* cardId -> Promise */
+var detailFetchDone = new Set(); /* uids fetched OK this session, even if the database itself lacks a field */
+/* Resolves {ok, changed}. Applies to every placed copy of the card. */
+function fetchAndApplyCardDetail(card){
+  if (!cardNeedsDetail(card) || detailFetchDone.has(card.uid))
+    return Promise.resolve({ ok:true, changed:false, skipped:true });
+  if (!state.online) return Promise.resolve({ ok:false, changed:false, offline:true });
+  var cardId = card.cardId;
+  if (detailFetchInFlight[cardId]) return detailFetchInFlight[cardId];
+  var job = fetchCardFacts(cardId).then(function(facts){
+    delete detailFetchInFlight[cardId];
+    if (!facts) return { ok:false, changed:false };
+    var changed = false;
+    state.binders.forEach(function(b){
+      b.cards.forEach(function(c){
+        if (c.cardId === cardId && !c.isArt){
+          detailFetchDone.add(c.uid);
+          if (applyCardFacts(c, facts)) changed = true;
+        }
+      });
+    });
+    if (changed) persist();
+    return { ok:true, changed:changed };
+  });
+  detailFetchInFlight[cardId] = job;
+  return job;
+}
+/* Called when a card detail sheet opens: show what's saved right away,
+   fetch missing detail in the background, then re-render the sheet. */
+function maybeEnrichCardDetail(binder, card){
+  if (!cardNeedsDetail(card) || detailFetchDone.has(card.uid)) return;
+  var sheet = state.sheet;
+  if (!state.online) return; /* the sheet itself notes it fills in online */
+  sheet.detailLoading = true; sheet.detailFailed = false;
+  render();
+  fetchAndApplyCardDetail(card).then(function(res){
+    if (state.sheet !== sheet) return; /* closed or moved on meanwhile */
+    sheet.detailLoading = false;
+    sheet.detailFailed = !res.ok;
+    render();
+    if (res.ok && res.changed) cacheScan(card).then(function(){ render(); });
+  });
 }
 
 /* =====================================================================
@@ -1675,17 +1774,28 @@ function cardSheetHtml(sheet){
   }
   var facts = "";
   if (!card.isArt){
+    var stageLabel = card.stage ? card.stage.replace(/^Stage(\d)$/,"Stage $1") : "";
+    var detailNote = "";
+    if (cardNeedsDetail(card)){
+      if (sheet.detailLoading)
+        detailNote = '<p class="muted small" role="status">Fetching full card details from the card database…</p>';
+      else if (!state.online)
+        detailNote = '<p class="muted small">Some details aren\'t saved on this device yet — they\'ll fill in automatically next time you open this card while online.</p>';
+      else if (sheet.detailFailed)
+        detailNote = '<p class="muted small">Full details couldn\'t be fetched just now — showing what\'s saved on this device. Reopen this card to try again.</p>';
+    }
     facts = '<dl class="facts">' +
       '<div><dt>Set</dt><dd>' + esc(card.setName || card.setId || "—") + '</dd></div>' +
       '<div><dt>Number</dt><dd>' + esc(card.localId || "—") + '</dd></div>' +
       '<div><dt>Rarity</dt><dd>' + esc(card.rarity || "—") + '</dd></div>' +
       '<div><dt>Type</dt><dd>' + esc((card.types&&card.types.length?card.types.join(" / "):"—") + (card.hp!=null?" · "+card.hp+" HP":"")) + '</dd></div>' +
-      (card.stage ? '<div><dt>Stage</dt><dd>' + esc(card.stage + (card.evolvesFrom?" · evolves from "+card.evolvesFrom:"")) + '</dd></div>' : "") +
-      (card.illustrator ? '<div><dt>Illustrator</dt><dd>' + esc(card.illustrator) + '</dd></div>' : "") +
+      (card.category ? '<div><dt>Category</dt><dd>' + esc(card.category) + '</dd></div>' : "") +
+      (stageLabel ? '<div><dt>Stage</dt><dd>' + esc(stageLabel + (card.evolvesFrom?" · evolves from "+card.evolvesFrom:"")) + '</dd></div>' : "") +
+      '<div><dt>Illustrator</dt><dd>' + esc(card.illustrator || "—") + '</dd></div>' +
       '<div><dt>Finish</dt><dd>' + esc(label || "Normal") + '</dd></div>' +
       '<div><dt>Status</dt><dd>' + (card.owned ? "Owned" : "Still needed") + '</dd></div>' +
       '<div><dt>Pocket</dt><dd>Page ' + pageNum + ', pocket ' + (card.position+1) + '</dd></div>' +
-      '</dl>' +
+      '</dl>' + detailNote +
       (card.description ? '<p class="muted"><em>' + esc(card.description) + '</em></p>' : "");
   } else {
     facts = '<dl class="facts"><div><dt>Kind</dt><dd>Custom art</dd></div>' +
@@ -2232,10 +2342,14 @@ document.addEventListener("click",function(ev){
       setTimeout(function(){ var q=document.getElementById("search-query"); if(q) q.focus(); },50);
       break;
     }
-    case "card-tap":
+    case "card-tap": {
       if (!binder) break;
       state.sheet = { kind:"card", binderId:binder.id, uid:el.getAttribute("data-uid") };
-      render(); break;
+      render();
+      var tapped = binder.cards.find(function(c){ return c.uid === state.sheet.uid; });
+      if (tapped) maybeEnrichCardDetail(binder, tapped);
+      break;
+    }
     case "card-owned": {
       var c1 = sheetCard(); if (!c1) break;
       c1.owned = el.getAttribute("data-owned") === "1";
