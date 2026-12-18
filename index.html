@@ -504,7 +504,12 @@ async function g3(e,t){let n=await sfResolve(e);if(n.status==="many"||n.status==
    both-changed-differently (including delete-vs-edit) prompts for that
    binder only, and unchanged binders are never mentioned. Absence
    without a tombstone never deletes. Manual import stays additive and
-   never deletes. Automatic paths only QUERY folder permission; the
+   never deletes. v15 adds identity reconciliation before the merge
+   (sfReconcileIdentities): split identities for the same binder —
+   minted independently per device in v14 — collapse to one syncId,
+   an already-doubled shelf dedupes once with retired IDs tombstoned,
+   and a deletion recorded under one split identity lands on every
+   exact-duplicate copy. Automatic paths only QUERY folder permission; the
    pill tap / Sync now tap requests it synchronously on the cached
    handle, then flushes the merge. */
 var sfAutoState={status:"no-folder",detail:"",folderName:null,fileName:null,conflict:null,dirty:false,hold:false,lastSyncedAt:null};
@@ -574,7 +579,7 @@ function sfCanonBinder(b){
 function sfBinderHash(b){return sfHashString(JSON.stringify(sfCanonBinder(b)))}
 function sfHashText(text){try{let o=JSON.parse(text);let st=sfStateFromParsed(o);let parts=[];st.binders.forEach(function(v,k){parts.push(k+":"+v.hash)});parts.sort();let tombs=[];st.tombstones.forEach(function(v,k){tombs.push(k)});tombs.sort();return sfHashString(parts.join("|")+"#"+tombs.join("|")+"#"+JSON.stringify(st.shelfOrder||[]))}catch(e){return null}}
 function sfExportedAtOf(text){let p=sfParse(text);return p?p.exportedAt:null}
-function sfTombstoneMap(list){let m=new Map();if(Array.isArray(list))for(let t of list){if(t&&typeof t.syncId==="string"&&t.syncId)m.set(t.syncId,{syncId:t.syncId,name:typeof t.name==="string"?t.name:"Deleted binder",deletedAt:typeof t.deletedAt==="string"?t.deletedAt:null,device:typeof t.device==="string"?t.device:null})}return m}
+function sfTombstoneMap(list){let m=new Map();if(Array.isArray(list))for(let t of list){if(t&&typeof t.syncId==="string"&&t.syncId)m.set(t.syncId,{syncId:t.syncId,name:typeof t.name==="string"?t.name:"Deleted binder",deletedAt:typeof t.deletedAt==="string"?t.deletedAt:null,device:typeof t.device==="string"?t.device:null,hash:typeof t.hash==="string"?t.hash:null})}return m}
 function sfStateFromParsed(parsed){
   let binders=new Map(),order=[],legacy=false;
   let list=parsed&&Array.isArray(parsed.binders)?parsed.binders:[];
@@ -601,6 +606,208 @@ function sfBaselineFromState(state,fileName){
   let order=(state.shelfOrder||state.order).filter(function(id){return state.binders.has(id)});
   state.order.forEach(function(id){if(order.indexOf(id)<0)order.push(id)});
   return{fileName:fileName||null,binders:binders,shelfOrder:order,shelfHash:sfHashString(JSON.stringify(order)),updatedAt:new Date().toISOString()};
+}
+/* Identity reconciliation (v15). v14 minted a fresh random syncId on
+   each device for pre-v14 binders, so the same binder arrived at the
+   merge under two IDs and the union kept both — the shelf doubled.
+   Before the per-binder merge, binders that are provably the same
+   binder are collapsed to one identity:
+   - exact duplicates (same name, identical canonical hash) under
+     different syncIds collapse to a survivor (the folder's ID when
+     one copy is in the folder, so other devices keep their identity);
+     retired IDs are tombstoned so the cleanup propagates and the
+     duplicate never resurrects. A pair the baseline already knew as
+     two separate binders is left alone, except on the one-time v15
+     dedupe pass (opts.dedupeOnce) that cleans an already-doubled
+     shelf.
+   - a tombstone for one copy of an exact-duplicate group, with no
+     copy left on the tombstone's side, is a user deletion of that
+     binder: it deletes every copy, so a deletion made under one
+     device's minted ID still lands on the duplicates. A tombstone
+     whose side still holds a copy is a retirement marker, not a
+     deletion, and only collapses identity.
+   - a lone binder matching a tombstone by unique name and identical
+     hash (or, for pre-v15 tombstones without a hash, by unique name
+     when neither identity was in the baseline) is the deleted binder
+     under a split identity and is deleted; same unique name with a
+     different hash is delete-vs-edit and goes to conflict review.
+   - same unique name, different content, different IDs, neither in
+     the baseline: one binder edited on both sides before identities
+     were reconciled — merged under one ID so the normal merge raises
+     the Keep Old / Keep New review instead of silently keeping both
+     or dropping one.
+   Manual import never runs this; it stays additive. */
+function sfReconcileIdentities(local,folder,baseline,opts){
+  opts=opts||{};
+  let base=baseline?{fileName:baseline.fileName||null,binders:Object.assign({},baseline.binders||{}),shelfOrder:(baseline.shelfOrder||[]).slice(),shelfHash:baseline.shelfHash||null,updatedAt:baseline.updatedAt||null}:null;
+  let identityRemap={},applyDeletes=[],forceWrite=false,changed=false;
+  if(!local.retiredBinders)local.retiredBinders=new Map();
+  if(opts.forceLocal)return{baseline:base,identityRemap:identityRemap,applyDeletes:applyDeletes,forceWrite:false,changed:false};
+  function basePresent(id){return !!(base&&base.binders[id]&&!base.binders[id].deleted)}
+  function isLegacy(id){return String(id).indexOf("legacy:")===0}
+  function tombMatches(t,name,hash){return !!t&&(t.name===name||(t.hash&&t.hash===hash))}
+  function remapOrder(order,from,to){
+    if(!Array.isArray(order))return order;
+    let out=[];
+    order.forEach(function(id){let v=id===from?to:id;if(v&&out.indexOf(v)<0)out.push(v)});
+    return out;
+  }
+  function addTomb(state,id,name,hash,src){
+    if(!state.tombstones.has(id))state.tombstones.set(id,{syncId:id,name:name,deletedAt:(src&&src.deletedAt)||new Date().toISOString(),device:(src&&src.device)||null,hash:hash||(src&&src.hash)||null});
+  }
+  /* Retire one identity: drop its present copies from both states,
+     tombstone it on both sides, and point identityRemap at the
+     survivor (null when the binder itself is deleted). Physical
+     deletion of a local copy is queued by the caller when the
+     survivor already has a local copy; adoption moves the entry. */
+  function retireId(id,survivor,name,hash,srcTomb){
+    let f=folder.binders.get(id);
+    if(f){folder.binders.delete(id);forceWrite=true}
+    let l=local.binders.get(id);
+    if(l){local.binders.delete(id);local.retiredBinders.set(id,l)}
+    if(survivor&&survivor!==id)identityRemap[id]=survivor;
+    if(basePresent(id))forceWrite=true;
+    addTomb(local,id,name,hash,srcTomb);
+    addTomb(folder,id,name,hash,srcTomb);
+    local.shelfOrder=remapOrder(local.shelfOrder,id,survivor);
+    folder.shelfOrder=remapOrder(folder.shelfOrder,id,survivor);
+    local.order=remapOrder(local.order,id,survivor);
+    folder.order=remapOrder(folder.order,id,survivor);
+    changed=true;
+  }
+  function adoptLocal(id,survivor,name,hash,srcTomb){
+    let l=local.binders.get(id);
+    if(l){local.binders.delete(id);l.syncId=survivor;local.binders.set(survivor,l)}
+    identityRemap[id]=survivor;
+    if(basePresent(id))forceWrite=true;
+    addTomb(local,id,name,hash,srcTomb);
+    addTomb(folder,id,name,hash,srcTomb);
+    local.shelfOrder=remapOrder(local.shelfOrder,id,survivor);
+    folder.shelfOrder=remapOrder(folder.shelfOrder,id,survivor);
+    local.order=remapOrder(local.order,id,survivor);
+    folder.order=remapOrder(folder.order,id,survivor);
+    changed=true;
+  }
+  function nameCount(state,name){let n=0;state.binders.forEach(function(v){if(v.name===name)n++});return n}
+  /* Exact-duplicate groups across both sides. */
+  let groups={};
+  function collect(state,side){
+    state.binders.forEach(function(v,k){
+      if(isLegacy(k)||v.legacy)return;
+      let key=v.name+"\n"+v.hash;
+      if(!groups[key])groups[key]={name:v.name,hash:v.hash,ids:{},localIds:[],folderIds:[]};
+      let g=groups[key];
+      if(!g.ids[k]){g.ids[k]=true;if(side==="local")g.localIds.push(k);else g.folderIds.push(k)}
+      else if(side==="local"&&g.localIds.indexOf(k)<0)g.localIds.push(k);
+      else if(side==="folder"&&g.folderIds.indexOf(k)<0)g.folderIds.push(k);
+    });
+  }
+  collect(local,"local");collect(folder,"folder");
+  Object.keys(groups).forEach(function(key){
+    let g=groups[key],ids=Object.keys(g.ids);
+    if(ids.length<2)return;
+    let baselineSeparate=ids.filter(basePresent).length>=2;
+    if(baselineSeparate&&!opts.dedupeOnce)return;
+    let folderTombs=ids.filter(function(id){return tombMatches(folder.tombstones.get(id),g.name,g.hash)});
+    let localTombs=ids.filter(function(id){return tombMatches(local.tombstones.get(id),g.name,g.hash)});
+    /* User deletion of the binder, made under one split identity:
+       the deleting side holds no copy, the other side holds exact
+       duplicates. Delete every copy so the deletion lands. */
+    if(folderTombs.length&&g.folderIds.length===0&&g.localIds.length&&nameCount(folder,g.name)===0&&!ids.some(function(id){return folder.binders.has(id)})){
+      let src=folder.tombstones.get(folderTombs[0]);
+      g.localIds.forEach(function(id){applyDeletes.push({syncId:id,action:"delete",name:g.name,dedupe:true})});
+      ids.forEach(function(id){retireId(id,null,g.name,g.hash,src)});
+      forceWrite=true;
+      return;
+    }
+    if(localTombs.length&&g.localIds.length===0&&g.folderIds.length&&nameCount(local,g.name)===0&&!ids.some(function(id){return local.binders.has(id)})){
+      let src=local.tombstones.get(localTombs[0]);
+      ids.forEach(function(id){retireId(id,null,g.name,g.hash,src)});
+      forceWrite=true;
+      return;
+    }
+    /* Collapse only split identity across sides, or a doubled local
+       shelf the baseline already recorded on the one-time dedupe
+       pass. Folder-only duplicates are the shared library as-is and
+       a local-only pair with no baseline history may be intentional;
+       neither is silently dropped. */
+    let crossSide=g.localIds.length>0&&g.folderIds.length>0;
+    let localDoubled=g.localIds.length>=2&&g.folderIds.length===0&&opts.dedupeOnce&&baselineSeparate;
+    if(!crossSide&&!localDoubled)return;
+    /* Collapse to one survivor identity. */
+    let folderOrder=folder.shelfOrder||folder.order||[];
+    let localOrder=local.shelfOrder||local.order||[];
+    let survivor=g.folderIds.slice().sort(function(a,b){return folderOrder.indexOf(a)-folderOrder.indexOf(b)})[0]
+      ||ids.filter(basePresent)[0]
+      ||g.localIds.slice().sort(function(a,b){return localOrder.indexOf(a)-localOrder.indexOf(b)})[0]
+      ||ids[0];
+    let survivorLocal=local.binders.has(survivor);
+    ids.forEach(function(id){
+      if(id===survivor)return;
+      let src=folder.tombstones.get(id)||local.tombstones.get(id)||null;
+      if(local.binders.has(id)&&!survivorLocal){
+        adoptLocal(id,survivor,g.name,g.hash,src);
+        survivorLocal=true;
+      }else{
+        if(local.binders.has(id))applyDeletes.push({syncId:id,action:"delete",name:g.name,dedupe:true});
+        retireId(id,survivor,g.name,g.hash,src);
+      }
+    });
+  });
+  /* Lone binder vs tombstone under a split identity. */
+  function loneTombstone(tombState,presentState,tombSide){
+    let actions=[];
+    tombState.tombstones.forEach(function(t,tid){
+      if(isLegacy(tid))return;
+      if(local.binders.has(tid)||folder.binders.has(tid))return;
+      if(nameCount(tombSide==="folder"?folder:local,t.name)!==0)return;
+      let candidates=[];
+      presentState.binders.forEach(function(v,k){if(v.name===t.name&&k!==tid&&!isLegacy(k)&&!v.legacy)candidates.push({id:k,entry:v})});
+      if(candidates.length!==1)return;
+      let c=candidates[0];
+      if(tombSide==="folder"&&folder.binders.has(c.id))return;
+      if(tombSide==="local"&&local.binders.has(c.id))return;
+      if(basePresent(tid)&&basePresent(c.id))return;
+      if(t.hash&&t.hash===c.entry.hash)actions.push({kind:"delete",tid:tid,tomb:t,candidate:c});
+      else if(t.hash&&t.hash!==c.entry.hash&&!basePresent(tid)&&!basePresent(c.id))actions.push({kind:"conflict",tid:tid,tomb:t,candidate:c});
+      else if(!t.hash&&!basePresent(tid)&&!basePresent(c.id))actions.push({kind:"delete",tid:tid,tomb:t,candidate:c});
+    });
+    actions.forEach(function(a){
+      if(a.kind==="delete"){
+        if(tombSide==="folder"){
+          applyDeletes.push({syncId:a.candidate.id,action:"delete",name:a.candidate.entry.name,dedupe:true});
+          retireId(a.candidate.id,null,a.candidate.entry.name,a.candidate.entry.hash,a.tomb);
+        }else{
+          retireId(a.candidate.id,null,a.candidate.entry.name,a.candidate.entry.hash,a.tomb);
+        }
+        forceWrite=true;
+      }else{
+        /* Delete-vs-edit on one reconciled identity: move the
+           tombstone onto the present binder's ID so the normal merge
+           raises the review prompt for that binder only. */
+        let state=tombSide==="folder"?folder:local;
+        state.tombstones.delete(a.tid);
+        addTomb(state,a.candidate.id,a.candidate.entry.name,null,a.tomb);
+        identityRemap[a.tid]=a.candidate.id;
+        changed=true;
+      }
+    });
+  }
+  loneTombstone(folder,local,"folder");
+  loneTombstone(local,folder,"local");
+  /* Same unique name, different content, split identity: reconcile
+     to the folder ID so the merge prompts Keep Old / Keep New. */
+  let localByName={},folderByName={};
+  local.binders.forEach(function(v,k){if(isLegacy(k)||v.legacy)return;if(localByName[v.name])localByName[v.name]=null;else localByName[v.name]={id:k,entry:v}});
+  folder.binders.forEach(function(v,k){if(isLegacy(k)||v.legacy)return;if(folderByName[v.name])folderByName[v.name]=null;else folderByName[v.name]={id:k,entry:v}});
+  Object.keys(localByName).forEach(function(name){
+    let l=localByName[name],f=folderByName[name];
+    if(!l||!f||l.id===f.id||l.entry.hash===f.entry.hash)return;
+    if(basePresent(l.id)||basePresent(f.id))return;
+    if(local.tombstones.has(l.id)||folder.tombstones.has(f.id))return;
+    adoptLocal(l.id,f.id,name,l.entry.hash,null);
+  });
+  return{baseline:base,identityRemap:identityRemap,applyDeletes:applyDeletes,forceWrite:forceWrite,changed:changed};
 }
 async function sfWriteAuto(dir,name,text){try{if(!await sfPerm(dir,true,false))return false;let w=await(await dir.getFileHandle(name,{create:true})).createWritable();await w.write(text);await w.close();await d3("syncFileName",name).catch(function(){});return true}catch(e){return false}}
 async function sfMarkSyncedSettings(){try{await Ne.updateSettings({markSynced:true})}catch(e){}try{cs.invalidateQueries({queryKey:["settings"]})}catch(e){}}
@@ -630,7 +837,17 @@ async function sfEnrichExport(data){
   });
   return data;
 }
-async function sfLocalSnapshot(){
+async function sfLocalSnapshot(folderState){
+  /* Identity adoption (v15): the folder state is parsed before this
+     snapshot mints anything. A local binder with no idMap entry yet
+     (pre-v14, or freshly imported without one) that matches exactly
+     one folder binder by unique name and identical canonical hash
+     adopts the folder's syncId instead of keeping the random ID the
+     export enricher just minted — minting per device for the same
+     binder is what doubled shelves. Only genuinely new binders keep
+     a freshly minted ID. */
+  let metaBefore=await sfMetaGet();
+  let priorIdMap=metaBefore.idMap||{};
   let data=await Ne.exportLibraryData({viewOnly:false});
   let text=await $y(data);
   let parsed=JSON.parse(text);
@@ -647,8 +864,60 @@ async function sfLocalSnapshot(){
     v.localId=localId;
     if(localId!=null&&listedById[localId]){v.sortOrder=listedById[localId].sortOrder;v.updatedAt=listedById[localId].updatedAt||v.updatedAt}
   });
+  if(folderState){
+    let cand={};
+    folderState.binders.forEach(function(v,k){
+      if(v.legacy||String(k).indexOf("legacy:")===0)return;
+      if(folderState.tombstones.has(k))return;
+      let key=v.name+"\n"+v.hash;
+      if(cand[key])cand[key]=null;else cand[key]=k;
+    });
+    let localTombs=sfTombstoneMap(meta.tombstones);
+    let remap={};
+    state.binders.forEach(function(v,k){
+      if(v.localId==null||priorIdMap[v.localId]!=null)return;
+      let target=cand[v.name+"\n"+v.hash];
+      if(!target||target===k||state.binders.has(target)||localTombs.has(target))return;
+      if(Object.keys(remap).some(function(m){return remap[m]===target}))return;
+      remap[k]=target;
+    });
+    if(Object.keys(remap).length){
+      let nextBinders=new Map();
+      state.binders.forEach(function(v,k){
+        let target=remap[k]||k;
+        v.syncId=target;
+        if(v.binder)v.binder.syncId=target;
+        nextBinders.set(target,v);
+      });
+      state.binders=nextBinders;
+      function remapIds(list){return(list||[]).map(function(id){return remap[id]||id}).filter(function(id,i,a){return a.indexOf(id)===i})}
+      state.order=remapIds(state.order);
+      if(state.shelfOrder)state.shelfOrder=remapIds(state.shelfOrder);
+      if(parsed&&Array.isArray(parsed.binders))parsed.binders.forEach(function(b){if(b&&remap[b.syncId])b.syncId=remap[b.syncId]});
+      if(parsed&&Array.isArray(parsed.shelfOrder))parsed.shelfOrder=remapIds(parsed.shelfOrder);
+      state.text=JSON.stringify(parsed,null,2);
+      await sfMetaUpdate(function(m){
+        let nextIdMap=Object.assign({},m.idMap||{}),known=Object.assign({},m.knownNames||{});
+        Object.keys(remap).forEach(function(minted){
+          Object.keys(nextIdMap).forEach(function(localId){if(nextIdMap[localId]===minted)nextIdMap[localId]=remap[minted]});
+          let entry=state.binders.get(remap[minted]);
+          known[remap[minted]]=entry?entry.name:known[minted];
+          delete known[minted];
+        });
+        return{idMap:nextIdMap,knownNames:known};
+      });
+      meta=await sfMetaGet();
+    }
+  }
   state.order=Array.from(state.binders.keys()).sort(function(a,b){let x=state.binders.get(a),y=state.binders.get(b);return x.sortOrder-y.sortOrder||String(x.name).localeCompare(String(y.name))});
   if(!state.shelfOrder)state.shelfOrder=state.order.slice();
+  /* Remember each binder's content hash so a later deletion records
+     it on the tombstone; that is what lets other devices tell "the
+     binder I deleted, under a split identity" from a different
+     binder that happens to share the name. */
+  let knownHashes=Object.assign({},meta.knownHashes||{}),hashChanged=false;
+  state.binders.forEach(function(v,k){if(knownHashes[k]!==v.hash){knownHashes[k]=v.hash;hashChanged=true}});
+  if(hashChanged)await sfMetaUpdate(function(m){return{knownHashes:Object.assign({},m.knownHashes||{},knownHashes)}});
   return state;
 }
 function sfStateEq(a,b){
@@ -658,6 +927,8 @@ function sfStateEq(a,b){
 }
 function sfPlanMerge(local,folder,baseline,opts){
   opts=opts||{};let choices=opts.choices||{};
+  let rec=sfReconcileIdentities(local,folder,baseline,opts);
+  baseline=rec.baseline;
   let baseBinders=baseline&&baseline.binders?baseline.binders:{};
   let ids=new Set();
   local.binders.forEach(function(v,k){ids.add(k)});
@@ -734,7 +1005,7 @@ function sfPlanMerge(local,folder,baseline,opts){
       if(fromFolder||sfStateEq(lState,fState))partialBinders[id]={hash:mergedState.hash,deleted:false,name:entry?entry.name:name};
       else if(b)partialBinders[id]=sfClone(b);
     }else{
-      if(!mergedTombs.has(id))mergedTombs.set(id,{syncId:id,name:name,deletedAt:new Date().toISOString(),device:opts.device||null});
+      if(!mergedTombs.has(id))mergedTombs.set(id,{syncId:id,name:name,deletedAt:new Date().toISOString(),device:opts.device||null,hash:(l&&l.hash)||(f&&f.hash)||null});
       if(fromFolder&&l)apply.push({syncId:id,action:"delete",name:name});
       if(f)needsWrite=true;
       if(fromFolder||sfStateEq(lState,fState))partialBinders[id]={hash:null,deleted:true,name:name};
@@ -784,15 +1055,18 @@ function sfPlanMerge(local,folder,baseline,opts){
   let baselineBindersNext={};
   merged.forEach(function(v,k){if(!v.conflict)baselineBindersNext[k]={hash:v.hash,deleted:false,name:v.name}});
   mergedTombs.forEach(function(v,k){if(!baselineBindersNext[k]&&!merged.has(k))baselineBindersNext[k]={hash:null,deleted:true,name:v.name}});
+  if(rec.forceWrite)needsWrite=true;
   return{
-    conflicts:conflicts,apply:apply,needsWrite:needsWrite,mergedOrder:mergedOrder,shelfAction:shelfAction,
+    conflicts:conflicts,apply:rec.applyDeletes.concat(apply),needsWrite:needsWrite,mergedOrder:mergedOrder,shelfAction:shelfAction,
+    identityRemap:rec.identityRemap,reconciled:rec.changed,
     merged:merged,mergedTombs:mergedTombs,
     baselineNext:{fileName:opts.fileName||null,binders:baselineBindersNext,shelfOrder:mergedOrder.slice(),shelfHash:sfHashString(JSON.stringify(mergedOrder)),updatedAt:new Date().toISOString()},
     baselinePartial:{fileName:opts.fileName||null,binders:partialBinders,shelfOrder:baseline&&baseline.shelfOrder?baseline.shelfOrder.slice():lOrder.slice(),shelfHash:sfHashString(JSON.stringify(baseline&&baseline.shelfOrder?baseline.shelfOrder:lOrder)),updatedAt:new Date().toISOString()}
   };
 }
 async function sfApplyPlan(plan,local,folder){
-  if(!plan.apply.length&&plan.shelfAction!=="apply")return{};
+  let identityRemap=plan.identityRemap||{};
+  if(!plan.apply.length&&plan.shelfAction!=="apply"&&!Object.keys(identityRemap).length)return{};
   let idRemap={};
   sfAutoSuppress++;
   try{
@@ -806,10 +1080,10 @@ async function sfApplyPlan(plan,local,folder){
     let deletes=plan.apply.filter(function(a){return a.action==="delete"});
     let upserts=plan.apply.filter(function(a){return a.action!=="delete"});
     for(let a of deletes){
-      let l=local.binders.get(a.syncId);
+      let l=local.binders.get(a.syncId)||(local.retiredBinders?local.retiredBinders.get(a.syncId):null);
       if(l&&l.localId!=null){await Ne.deleteBinder({id:l.localId});delete idMap[l.localId];beforeIds.delete(l.localId)}
-      let ft=folder.tombstones.get(a.syncId);
-      tombs.set(a.syncId,ft?Object.assign({},ft):{syncId:a.syncId,name:a.name,deletedAt:new Date().toISOString(),device:folder.sourceDevice||null});
+      let ft=folder.tombstones.get(a.syncId)||local.tombstones.get(a.syncId);
+      tombs.set(a.syncId,ft?Object.assign({},ft):{syncId:a.syncId,name:a.name,deletedAt:new Date().toISOString(),device:folder.sourceDevice||null,hash:l?l.hash:null});
     }
     for(let a of upserts){
       let f=folder.binders.get(a.syncId);if(!f)continue;
@@ -828,7 +1102,15 @@ async function sfApplyPlan(plan,local,folder){
         if(finalName!==f.name){try{await Ne.updateBinder({id:created.id,name:f.name})}catch(e){}}
       }
     }
-    plan.merged.forEach(function(v,k){if(!v.conflict)tombs.delete(k)});
+    plan.merged.forEach(function(v,k){if(!v.conflict){tombs.delete(k);known[k]=v.name}});
+    Object.keys(idMap).forEach(function(localId){
+      let sid=idMap[localId];
+      if(identityRemap[sid]){
+        idMap[localId]=identityRemap[sid];
+        if(!known[identityRemap[sid]]){let mv=plan.merged.get(identityRemap[sid]);known[identityRemap[sid]]=known[sid]||(mv?mv.name:identityRemap[sid])}
+        delete known[sid];
+      }
+    });
     await sfMetaSet({idMap:idMap,knownNames:known,tombstones:Array.from(tombs.values())});
     /* Renormalise shelf order to the merged order. */
     let listed2=(await Ne.listBinders({})).binders||[];
@@ -876,13 +1158,20 @@ async function sfSyncOnce(opts){
     if(scan.status==="many"){sfSetConflict("many",null,"This folder holds more than one library file — pick which one Showfolio should use in Settings. Nothing is created or overwritten until you choose.");return{many:true,candidates:scan.candidates,error:"This folder holds more than one library file — pick which one Showfolio should use below."}}
     if(scan.status==="unknown"){sfAutoSet({status:"needs-permission",detail:"Needs permission — tap the sync pill to let Showfolio look inside the sync folder again."});return{needsPermission:true,error:"Showfolio couldn't look inside that folder — tap the sync pill or Sync now to allow it again."}}
     if(scan.status==="one"&&!scan.file.valid){sfSetConflict("invalid",scan.file,"“"+scan.file.name+"” in the sync folder couldn't be read as a Showfolio library, so nothing was written and no second library file was created.");return{invalid:true,fileName:scan.file.name,error:"“"+scan.file.name+"” couldn't be read as a Showfolio library, so nothing was written."}}
-    let local=await sfLocalSnapshot();
+    let folder=null;
+    if(scan.status==="one")folder=sfStateFromParsed(JSON.parse(scan.file.text));
+    let local=await sfLocalSnapshot(folder);
     if(scan.status==="none"){
       if(perm!=="readwrite"){sfAutoSet({status:"needs-permission",dirty:true,detail:"Needs permission — tap the sync pill to let Showfolio write to the sync folder again."});return{needsPermission:true}}
+      if(meta.baseline&&!meta.dedupeV15){
+        let emptyFolder=sfStateFromParsed({binders:[],tombstones:[],shelfOrder:[]});
+        let dedupePlan=sfPlanMerge(local,emptyFolder,meta.baseline,{dirty:!!meta.dirty,choices:{},fileName:Iy,device:local.sourceDevice,dedupeOnce:true});
+        if(dedupePlan.reconciled){await sfApplyPlan(dedupePlan,local,emptyFolder);local=await sfLocalSnapshot(null)}
+      }
       let name=Iy;
       if(!await sfWriteAuto(dir,name,local.text)){sfAutoSet({status:"needs-permission",dirty:true,detail:"Needs permission — tap the sync pill to let Showfolio write to the sync folder again."});return{needsPermission:true}}
       let stillDirty=sfAutoGen!==genAtStart;
-      await sfMetaSet({dirty:stillDirty,hold:false,baseline:sfBaselineFromState(local,name),pendingChoices:null,lastContentHash:sfHashText(local.text),lastFolderKey:sfKey(name,local.text),lastSyncedAt:sfExportedAtOf(local.text)});
+      await sfMetaSet({dirty:stillDirty,hold:false,dedupeV15:true,baseline:sfBaselineFromState(local,name),pendingChoices:null,lastContentHash:sfHashText(local.text),lastFolderKey:sfKey(name,local.text),lastSyncedAt:sfExportedAtOf(local.text)});
       await sfMarkSyncedSettings();
       sfAutoSet({status:stillDirty?"pending":"synced",dirty:stillDirty,hold:false,conflict:null,fileName:name,lastSyncedAt:sfExportedAtOf(local.text),detail:stillDirty?"Sync pending — more changes are waiting to save.":"Synced — your library was saved to the sync folder."});
       if(stillDirty)sfScheduleWrite();
@@ -890,7 +1179,6 @@ async function sfSyncOnce(opts){
     }
     let file=scan.file;
     sfAutoSet({fileName:file.name});
-    let folder=sfStateFromParsed(JSON.parse(file.text));
     /* Legacy folder binders (no syncId) match a local binder by unique
        name once, adopting its syncId; the merged write stamps the IDs
        into the file so every device agrees from then on. */
@@ -910,17 +1198,17 @@ async function sfSyncOnce(opts){
     let choices={};
     if(meta.pendingChoices&&meta.pendingChoices.fileName===file.name)choices=Object.assign({},meta.pendingChoices.choices||{});
     if(opts.choices)choices=Object.assign(choices,opts.choices);
-    let plan=sfPlanMerge(local,folder,baseline,{dirty:!!meta.dirty||sfAutoGen!==genAtStart,forceLocal:reviewed||!!opts.forceLocal,choices:choices,fileName:file.name,device:local.sourceDevice});
+    let plan=sfPlanMerge(local,folder,baseline,{dirty:!!meta.dirty||sfAutoGen!==genAtStart,forceLocal:reviewed||!!opts.forceLocal,choices:choices,fileName:file.name,device:local.sourceDevice,dedupeOnce:!meta.dedupeV15});
     let idRemap=await sfApplyPlan(plan,local,folder);
     if(plan.conflicts.length){
-      await sfMetaSet({dirty:true,baseline:plan.baselinePartial,pendingChoices:{fileName:file.name,choices:choices}});
+      await sfMetaSet({dirty:true,dedupeV15:true,baseline:plan.baselinePartial,pendingChoices:{fileName:file.name,choices:choices}});
       let names=plan.conflicts.map(function(c){return c.name}).join(", ");
       sfSetConflict("review",file,"Conflict — "+plan.conflicts.length+" "+(plan.conflicts.length===1?"binder":"binders")+" changed on both sides ("+names+"). Everything else merged automatically; nothing is overwritten until you choose.",plan.conflicts);
       return{conflict:true,items:plan.conflicts,fileName:file.name,message:"Conflict — review needed for "+names+". Everything else merged automatically."};
     }
     if(plan.needsWrite){
       if(perm!=="readwrite"){
-        await sfMetaSet({dirty:true,baseline:plan.baselinePartial,pendingChoices:Object.keys(choices).length?{fileName:file.name,choices:choices}:null});
+        await sfMetaSet({dirty:true,dedupeV15:true,baseline:plan.baselinePartial,pendingChoices:Object.keys(choices).length?{fileName:file.name,choices:choices}:null});
         sfAutoSet({status:"needs-permission",dirty:true,conflict:null,fileName:file.name,detail:"Needs permission — tap the sync pill to let Showfolio write to the sync folder again."});
         return{needsPermission:true,fileName:file.name};
       }
@@ -932,15 +1220,15 @@ async function sfSyncOnce(opts){
         plan.merged.forEach(function(v,k){if(!v.conflict)tombs.delete(k)});
         return{tombstones:Array.from(tombs.values())};
       });
-      let mergedLocal=await sfLocalSnapshot();
+      let mergedLocal=await sfLocalSnapshot(folder);
       let writeGen=sfAutoGen;
       if(!await sfWriteAuto(dir,file.name,mergedLocal.text)){
-        await sfMetaSet({dirty:true,baseline:plan.baselinePartial,pendingChoices:Object.keys(choices).length?{fileName:file.name,choices:choices}:null});
+        await sfMetaSet({dirty:true,dedupeV15:true,baseline:plan.baselinePartial,pendingChoices:Object.keys(choices).length?{fileName:file.name,choices:choices}:null});
         sfAutoSet({status:"needs-permission",dirty:true,conflict:null,fileName:file.name,detail:"Needs permission — tap the sync pill to let Showfolio write to the sync folder again."});
         return{needsPermission:true,fileName:file.name};
       }
       let stillDirty=sfAutoGen!==writeGen;
-      await sfMetaSet({dirty:stillDirty,hold:false,baseline:sfBaselineFromState(mergedLocal,file.name),pendingChoices:null,lastContentHash:sfHashText(mergedLocal.text),lastFolderKey:sfKey(file.name,mergedLocal.text),lastSyncedAt:sfExportedAtOf(mergedLocal.text)});
+      await sfMetaSet({dirty:stillDirty,hold:false,dedupeV15:true,baseline:sfBaselineFromState(mergedLocal,file.name),pendingChoices:null,lastContentHash:sfHashText(mergedLocal.text),lastFolderKey:sfKey(file.name,mergedLocal.text),lastSyncedAt:sfExportedAtOf(mergedLocal.text)});
       await sfMarkSyncedSettings();
       try{cs.invalidateQueries()}catch(e){}
       sfAutoSet({status:stillDirty?"pending":"synced",dirty:stillDirty,hold:false,conflict:null,fileName:file.name,lastSyncedAt:sfExportedAtOf(mergedLocal.text),detail:stillDirty?"Sync pending — more changes are waiting to save.":"Synced — this device and the sync folder hold the same library."});
@@ -950,7 +1238,7 @@ async function sfSyncOnce(opts){
     await sfMetaUpdate(function(m){
       let tombs=sfTombstoneMap(m.tombstones);
       plan.mergedTombs.forEach(function(v,k){if(!tombs.has(k))tombs.set(k,Object.assign({},v))});
-      return{tombstones:Array.from(tombs.values()),dirty:sfAutoGen!==genAtStart,hold:false,baseline:plan.baselineNext,pendingChoices:null,lastContentHash:sfHashText(file.text),lastFolderKey:sfKey(file.name,file.text),lastSyncedAt:file.exportedAt||null};
+      return{tombstones:Array.from(tombs.values()),dirty:sfAutoGen!==genAtStart,hold:false,dedupeV15:true,baseline:plan.baselineNext,pendingChoices:null,lastContentHash:sfHashText(file.text),lastFolderKey:sfKey(file.name,file.text),lastSyncedAt:file.exportedAt||null};
     });
     await sfMarkSyncedSettings();
     try{cs.invalidateQueries()}catch(e){}
@@ -1008,19 +1296,19 @@ async function sfOverwriteOnce(dir,name,permPromise){
   let scan=await sfResolve(dir,false);
   let folderState=null,oldText=null;
   if(scan.status==="one"&&scan.file.valid){oldText=scan.file.text;folderState=sfStateFromParsed(JSON.parse(oldText))}
-  let local=await sfLocalSnapshot();
+  let local=await sfLocalSnapshot(folderState);
   await sfMetaUpdate(function(m){
     let tombs=sfTombstoneMap(m.tombstones);
     if(folderState){
       folderState.tombstones.forEach(function(v,k){if(!tombs.has(k))tombs.set(k,Object.assign({},v))});
       folderState.binders.forEach(function(v,k){
-        if(!local.binders.has(k)&&String(k).indexOf("legacy:")!==0&&!tombs.has(k))tombs.set(k,{syncId:k,name:v.name,deletedAt:new Date().toISOString(),device:local.sourceDevice||null});
+        if(!local.binders.has(k)&&String(k).indexOf("legacy:")!==0&&!tombs.has(k))tombs.set(k,{syncId:k,name:v.name,deletedAt:new Date().toISOString(),device:local.sourceDevice||null,hash:v.hash});
       });
     }
     local.binders.forEach(function(v,k){tombs.delete(k)});
     return{tombstones:Array.from(tombs.values())};
   });
-  let mergedLocal=await sfLocalSnapshot();
+  let mergedLocal=await sfLocalSnapshot(folderState);
   if(!await sfWrite(dir,name,mergedLocal.text))return{error:"The library couldn't be written to that folder — the browser may need you to pick the folder again in Settings."};
   if(oldText)await sfMarkReviewed(name,oldText);
   await sfMetaSet({dirty:false,hold:false,baseline:sfBaselineFromState(mergedLocal,name),pendingChoices:null,lastContentHash:sfHashText(mergedLocal.text),lastFolderKey:sfKey(name,mergedLocal.text),lastSyncedAt:sfExportedAtOf(mergedLocal.text)});
@@ -1102,7 +1390,7 @@ function sfNoteMutation(action,args,result){
       if(!syncId)return null;
       delete idMap[args.id];
       let tombs=sfTombstoneMap(m.tombstones);
-      if(!tombs.has(syncId))tombs.set(syncId,{syncId:syncId,name:known[syncId]||"Deleted binder",deletedAt:new Date().toISOString(),device:null});
+      if(!tombs.has(syncId))tombs.set(syncId,{syncId:syncId,name:known[syncId]||"Deleted binder",deletedAt:new Date().toISOString(),device:null,hash:(m.knownHashes||{})[syncId]||null});
       return{idMap:idMap,tombstones:Array.from(tombs.values())};
     });
   }else if(action==="createBinder"&&result&&result.id!=null){
